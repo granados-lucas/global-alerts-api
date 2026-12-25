@@ -233,7 +233,7 @@ paths:
                   found: { type: integer }
                   succeeded: { type: integer }
                   failed: { type: integer }
-                  errors: { type: array, items: { type: string } }
+                  errors: { type: integer, description: Operações que seguiram pendentes (a próxima recuperação tenta de novo). }
   /api/applications:
     get:
       tags: [aplicacoes]

@@ -17,6 +17,7 @@ import (
 	"github.com/granados-lucas/global-alerts-api/internal/api"
 	"github.com/granados-lucas/global-alerts-api/internal/config"
 	"github.com/granados-lucas/global-alerts-api/internal/db/dbtest"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const secret = "segredo-do-webhook-1234567890"
@@ -25,18 +26,23 @@ type env struct {
 	t       *testing.T
 	handler http.Handler
 	spec    *openapi3.T
+	pool    *pgxpool.Pool
 }
 
 func setup(t *testing.T) *env {
 	t.Helper()
+	return setupWith(t, config.Config{WebhookSecret: secret, AuthUserHeader: "x-forwarded-email", Addr: ":0"})
+}
+
+func setupWith(t *testing.T, cfg config.Config) *env {
+	t.Helper()
 	pool := dbtest.New(t)
-	cfg := config.Config{WebhookSecret: secret, AuthUserHeader: "x-forwarded-email", Addr: ":0"}
 	a := api.New(pool, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	spec, err := openapi3.NewLoader().LoadFromFile("../../openapi/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, handler: a.Handler(), spec: spec}
+	return &env{t: t, handler: a.Handler(), spec: spec, pool: pool}
 }
 
 type result struct {

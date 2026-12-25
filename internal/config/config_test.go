@@ -30,3 +30,37 @@ func TestLoadRecusaConfiguracaoInvalidaSemVazarValores(t *testing.T) {
 		}
 	}
 }
+
+func TestDatadogAPIOpcional(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://h/x"}
+	with := func(extra map[string]string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	if c, err := Load(env(base)); err != nil || c.Datadog != nil {
+		t.Fatalf("sem chaves: %+v %v", c.Datadog, err)
+	}
+	c, err := Load(env(with(map[string]string{"DD_API_KEY": "12345678", "DD_APP_KEY": "abcdefgh", "DD_SITE": "datadoghq.eu"})))
+	if err != nil || c.Datadog.BaseURL != "https://api.datadoghq.eu" {
+		t.Fatalf("site: %+v %v", c.Datadog, err)
+	}
+	c, err = Load(env(with(map[string]string{"DD_API_KEY": "12345678", "DD_APP_KEY": "abcdefgh", "DD_API_BASE_URL": "http://simulator:9100/"})))
+	if err != nil || c.Datadog.BaseURL != "http://simulator:9100" {
+		t.Fatalf("override: %+v %v", c.Datadog, err)
+	}
+	for name, extra := range map[string]map[string]string{
+		"DD_SITE":         {"DD_API_KEY": "12345678", "DD_APP_KEY": "abcdefgh", "DD_SITE": "evil.example"},
+		"DD_API_KEY":      {"DD_API_KEY": "curta", "DD_APP_KEY": "abcdefgh"},
+		"DD_API_BASE_URL": {"DD_API_KEY": "12345678", "DD_APP_KEY": "abcdefgh", "DD_API_BASE_URL": "ftp://x"},
+	} {
+		if _, err := Load(env(with(extra))); err == nil || err.Error() != "Invalid or missing environment variable: "+name {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

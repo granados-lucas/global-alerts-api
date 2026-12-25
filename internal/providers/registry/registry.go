@@ -11,6 +11,23 @@ import (
 
 type Config struct {
 	CloudWatchTopicARNs []string
+	Datadog             *datadog.APIConfig // nil = sem credenciais: silenciar e reconciliar indisponíveis
+}
+
+// Control devolve as ações de escrita da fonte, ou nil quando não estão configuradas.
+func Control(id string, cfg Config) providers.MonitorControl {
+	if id == providers.Datadog && cfg.Datadog != nil {
+		return datadog.Control{APIConfig: *cfg.Datadog}
+	}
+	return nil
+}
+
+// Source devolve a leitura em lote de monitores da fonte, ou nil quando não está configurada.
+func Source(id string, cfg Config) providers.MonitorSource {
+	if id == providers.Datadog && cfg.Datadog != nil {
+		return datadog.Source{APIConfig: *cfg.Datadog}
+	}
+	return nil
 }
 
 // Get devolve o adaptador da fonte, ou nil se o id for desconhecido.

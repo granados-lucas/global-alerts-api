@@ -49,7 +49,7 @@ func (a *API) webhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := providers.SourceOf(body)
-	provider := registry.Get(id, registry.Config{CloudWatchTopicARNs: a.Cfg.CloudWatchTopicARNs})
+	provider := registry.Get(id, RegistryConfig(a.Cfg))
 	if provider == nil {
 		log.Warn("Webhook rejected: unknown source")
 		httpx.Error(w, http.StatusBadRequest, "unknown source")

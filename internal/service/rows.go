@@ -132,9 +132,9 @@ type MuteOperation struct {
 	FinishedAt *time.Time `json:"finishedAt"`
 }
 
-const muteOperationColumns = `id, alert_id, action::text, status::text, actor, reason, minutes, until, scope, all_scopes, recovered, error, created_at, finished_at`
+const MuteOperationColumns = `id, alert_id, action::text, status::text, actor, reason, minutes, until, scope, all_scopes, recovered, error, created_at, finished_at`
 
-func scanMuteOperation(row pgx.Row) (MuteOperation, error) {
+func ScanMuteOperation(row pgx.Row) (MuteOperation, error) {
 	var m MuteOperation
 	err := row.Scan(&m.ID, &m.AlertID, &m.Action, &m.Status, &m.Actor, &m.Reason, &m.Minutes, &m.Until, &m.Scope, &m.AllScopes, &m.Recovered, &m.Error, &m.CreatedAt, &m.FinishedAt)
 	return m, err

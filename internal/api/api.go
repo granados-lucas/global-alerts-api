@@ -15,6 +15,10 @@ import (
 	am "github.com/granados-lucas/global-alerts-api/internal/domain/alertmachine"
 	"github.com/granados-lucas/global-alerts-api/internal/httpx"
 	"github.com/granados-lucas/global-alerts-api/internal/ingest"
+	"github.com/granados-lucas/global-alerts-api/internal/muting"
+	"github.com/granados-lucas/global-alerts-api/internal/providers"
+	"github.com/granados-lucas/global-alerts-api/internal/providers/datadog"
+	"github.com/granados-lucas/global-alerts-api/internal/providers/registry"
 	"github.com/granados-lucas/global-alerts-api/internal/service"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -27,6 +31,7 @@ type API struct {
 	Journey service.Journeys
 	Queries service.Queries
 	Combos  combination.Service
+	Muting  muting.Service
 	// RunAutomations executa as automações de combinação (depois da resposta); nil = não executa.
 	RunAutomations func(context.Context, []combination.Pending)
 	// AfterResponse roda trabalho que não pode atrasar a resposta (remediações, automações).
@@ -36,8 +41,10 @@ type API struct {
 }
 
 func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
+	rc := RegistryConfig(cfg)
 	return &API{
 		Pool: pool, Cfg: cfg, Log: log,
+		Muting: muting.Service{Pool: pool, Known: func(id string) bool { return registry.Get(id, rc) != nil }, Control: func(id string) providers.MonitorControl { return registry.Control(id, rc) }},
 		Alerts: service.Alerts{Pool: pool}, Journey: service.Journeys{Pool: pool}, Queries: service.Queries{Pool: pool}, Combos: combination.Service{Pool: pool},
 		AfterResponse: func(f func(context.Context)) { go f(context.WithoutCancel(context.Background())) },
 	}
@@ -64,6 +71,11 @@ func (a *API) Handler() http.Handler {
 	m.HandleFunc("DELETE /api/combinations/{id}", a.withID(a.archiveCombination))
 	m.HandleFunc("POST /api/combinations/{id}/automations", a.withID(a.createAutomation))
 	m.HandleFunc("PATCH /api/combinations/{id}/automations/{automationId}", a.withID(a.patchAutomation))
+
+	m.HandleFunc("POST /api/alerts/{id}/mute", a.withID(a.muteAlert))
+	m.HandleFunc("POST /api/alerts/{id}/unmute", a.withID(a.unmuteAlert))
+	m.HandleFunc("GET /api/mute-operations", a.listMuteOperations)
+	m.HandleFunc("POST /api/mute-operations/recover", a.recoverMuteOperations)
 
 	m.HandleFunc("GET /api/applications", a.listApplications)
 	m.HandleFunc("GET /api/applications/{name}", a.getApplication)
@@ -156,3 +168,12 @@ func decodeBody[T any](r *http.Request) (T, error) {
 }
 
 func marshal(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
+
+// RegistryConfig traduz a configuração do ambiente para o registro de fontes.
+func RegistryConfig(cfg config.Config) registry.Config {
+	rc := registry.Config{CloudWatchTopicARNs: cfg.CloudWatchTopicARNs}
+	if d := cfg.Datadog; d != nil {
+		rc.Datadog = &datadog.APIConfig{BaseURL: d.BaseURL, APIKey: d.APIKey, AppKey: d.AppKey}
+	}
+	return rc
+}

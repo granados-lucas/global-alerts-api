@@ -391,7 +391,7 @@ func (q Queries) AlertDetail(ctx context.Context, id int64) (*AlertDetail, error
 	}
 	jrows.Close()
 
-	if m, err := scanMuteOperation(q.Pool.QueryRow(ctx, `SELECT `+muteOperationColumns+` FROM mute_operations WHERE alert_id = $1 AND status = 'pending' LIMIT 1`, id)); err == nil {
+	if m, err := ScanMuteOperation(q.Pool.QueryRow(ctx, `SELECT `+MuteOperationColumns+` FROM mute_operations WHERE alert_id = $1 AND status = 'pending' LIMIT 1`, id)); err == nil {
 		d.PendingMute = &m
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err

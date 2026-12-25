@@ -697,6 +697,11 @@ components:
           required: [id, method, headers, triggerStates, timeoutMs, enabled]
           properties:
             id: { type: integer }
+            method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+            headers: { $ref: "#/components/schemas/Headers" }
+            triggerStates: { type: array, minItems: 1, items: { $ref: "#/components/schemas/AlertState" } }
+            timeoutMs: { type: integer }
+            enabled: { type: boolean }
     RemediationRun:
       type: object
       required: [id, remediationId, alertId, triggerState, status, at]
@@ -880,6 +885,11 @@ components:
           properties:
             id: { type: integer }
             combinationId: { type: integer }
+            method: { type: string, enum: [GET, POST, PUT, PATCH, DELETE] }
+            headers: { $ref: "#/components/schemas/Headers" }
+            triggerStates: { type: array, minItems: 1, items: { type: string, enum: [alert, ok] } }
+            timeoutMs: { type: integer }
+            enabled: { type: boolean }
     CombinationComponent:
       type: object
       required: [id, name, application, state, stateChangedAt, muted, archived, alerting]
@@ -900,19 +910,23 @@ components:
           required: [id, name, rule, durationSeconds, state, stateChangedAt]
           properties:
             id: { type: integer }
+            name: { type: string }
+            rule: { $ref: "#/components/schemas/CombinationRule" }
+            durationSeconds: { type: integer }
             state: { $ref: "#/components/schemas/CombinationState" }
             stateChangedAt: { type: string, format: date-time }
             satisfiedSince: { type: string, format: date-time, nullable: true }
             archivedAt: { type: string, format: date-time, nullable: true }
-            components: { type: array, items: { $ref: "#/components/schemas/CombinationComponent" } }
-            alertingCount: { type: integer }
-            hasArchivedComponent: { type: boolean }
     CombinationView:
       description: Combinação com os componentes resolvidos (listagem e detalhe).
       allOf:
         - $ref: "#/components/schemas/Combination"
         - type: object
           required: [components, alertingCount, hasArchivedComponent]
+          properties:
+            components: { type: array, items: { $ref: "#/components/schemas/CombinationComponent" } }
+            alertingCount: { type: integer }
+            hasArchivedComponent: { type: boolean }
     CombinationDetail:
       allOf:
         - $ref: "#/components/schemas/CombinationView"

@@ -21,7 +21,7 @@ func (a *API) muteAlert(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	// O estado informado pela fonte pode ter mudado o alerta: remediações e combinações rodam depois da resposta.
 	if res.Ingested != nil {
-		a.afterIngest(*res.Ingested)
+		a.afterIngest(r.Context(), *res.Ingested)
 	}
 	httpx.JSON(w, 200, res)
 }
@@ -45,7 +45,7 @@ func (a *API) unmuteAlert(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	if res.Ingested != nil {
-		a.afterIngest(*res.Ingested)
+		a.afterIngest(r.Context(), *res.Ingested)
 	}
 	httpx.JSON(w, 200, res)
 }

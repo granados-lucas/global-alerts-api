@@ -42,12 +42,12 @@ func TestCombinacoesCicloCompleto(t *testing.T) {
 		}
 	}
 
-	// m2 passa a alertar; a combinação só muda quando avaliada.
+	// m2 passa a alertar: o webhook já avalia a combinação; o avaliador periódico depois não encontra o que mudar.
 	alertID(t, e, "e3", "m2", "Triggered")
-	if got := e.do("GET", fmt.Sprintf("/api/combinations/%d", id), "").json(t)["state"]; got != "ok" {
-		t.Fatalf("antes de avaliar: %v", got)
+	if got := e.do("GET", fmt.Sprintf("/api/combinations/%d", id), "").json(t)["state"]; got != "alert" {
+		t.Fatalf("depois do webhook: %v", got)
 	}
-	if got := e.do("POST", "/api/combinations/evaluate", "").json(t); got["evaluated"] != 1.0 || got["changed"] != 1.0 || got["failed"] != 0.0 {
+	if got := e.do("POST", "/api/combinations/evaluate", "").json(t); got["evaluated"] != 1.0 || got["changed"] != 0.0 || got["failed"] != 0.0 {
 		t.Fatalf("avaliar: %v", got)
 	}
 	list := e.do("GET", "/api/combinations", "").json(t)["items"].([]any)
@@ -126,5 +126,28 @@ func TestAutomacoesDeCombinacao(t *testing.T) {
 	got := r.json(t)
 	if r.Status != 200 || got["enabled"] != false || got["bodyTemplate"] != nil || len(got["triggerStates"].([]any)) != 1 {
 		t.Fatalf("patch: %d %s", r.Status, r.Body)
+	}
+}
+
+// O estado da combinação já vale quando o webhook responde 200 (só as chamadas de saída ficam para depois).
+func TestWebhookAvaliaCombinacoesAntesDeResponder(t *testing.T) {
+	e := setup(t)
+	a1 := alertID(t, e, "e1", "m1", "Recovered")
+	a2 := alertID(t, e, "e2", "m2", "Recovered")
+	r := e.do("POST", "/api/combinations", fmt.Sprintf(`{"name":"C","rule":"and","durationSeconds":0,"alertIds":[%d,%d]}`, a1, a2))
+	id := int(r.json(t)["id"].(float64))
+	state := func() any { return e.do("GET", fmt.Sprintf("/api/combinations/%d", id), "").json(t)["state"] }
+
+	alertID(t, e, "e3", "m1", "Triggered")
+	if state() != "ok" {
+		t.Fatalf("só um dos dois alertando: %v", state())
+	}
+	alertID(t, e, "e4", "m2", "Triggered")
+	if state() != "alert" {
+		t.Fatalf("os dois alertando: %v", state())
+	}
+	alertID(t, e, "e5", "m2", "Recovered")
+	if state() != "ok" {
+		t.Fatalf("um recuperou: %v", state())
 	}
 }

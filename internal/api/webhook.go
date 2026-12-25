@@ -89,7 +89,7 @@ func (a *API) handleWebhook(w http.ResponseWriter, r *http.Request, log *slog.Lo
 		httpx.JSON(w, 200, map[string]string{"status": "duplicate"})
 		return "duplicate"
 	}
-	a.afterIngest(result)
+	a.afterIngest(r.Context(), result)
 	log.Info("Webhook processed", "source", id, "alertId", result.AlertID, "outcome", result.Outcome, "to", result.To)
 	httpx.JSON(w, 200, map[string]any{"status": result.Outcome, "alertId": result.AlertID, "state": result.To})
 	return string(result.Outcome)
@@ -107,9 +107,13 @@ func (a *API) webhookError(w http.ResponseWriter, log *slog.Logger, source strin
 	return "rejected"
 }
 
-// afterIngest é o ponto onde remediações e automações de combinação entram depois da resposta.
-func (a *API) afterIngest(result ingest.Result) {
-	if a.OnIngested != nil {
-		a.AfterResponse(func(ctx context.Context) { a.OnIngested(ctx, result) })
+// afterIngest roda o que depende da transição: a avaliação das combinações acontece antes da resposta (o estado delas já
+// vale quando o chamador recebe 200); remediações e automações, depois dela.
+func (a *API) afterIngest(ctx context.Context, result ingest.Result) {
+	if a.OnIngested == nil {
+		return
+	}
+	if after := a.OnIngested(ctx, result, true); after != nil {
+		a.AfterResponse(after)
 	}
 }

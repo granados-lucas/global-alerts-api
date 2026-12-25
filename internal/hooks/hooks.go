@@ -18,26 +18,26 @@ type Hooks struct {
 	Log         *slog.Logger
 }
 
-// OnIngested executa tudo: é o gancho do webhook e do silêncio.
-func (h Hooks) OnIngested(ctx context.Context, res ingest.Result) { h.Handle(ctx, res, true) }
-
-// Handle: só transições aplicadas contam. Com execute=false (ex.: reconciliação com remediate desligado) as combinações
-// ainda são reavaliadas, mas nenhuma chamada de saída é feita.
-func (h Hooks) Handle(ctx context.Context, res ingest.Result, execute bool) {
+// Handle avalia as combinações que contêm o alerta AGORA (o estado delas já vale quando a resposta sai) e devolve o que
+// roda depois da resposta: remediações do alerta e automações das combinações que mudaram. Só transições aplicadas contam.
+// Com execute=false (ex.: reconciliação com remediate desligado) as combinações são reavaliadas, mas nenhuma chamada de saída é feita.
+// Uma falha na avaliação não derruba nada: o avaliador periódico recupera.
+func (h Hooks) Handle(ctx context.Context, res ingest.Result, execute bool) func(context.Context) {
 	if res.Outcome != ingest.Applied {
-		return
+		return nil
 	}
-	var wg sync.WaitGroup
-	if execute {
-		wg.Add(1)
-		go func() { defer wg.Done(); h.Remediation.OnIngested(ctx, res) }()
-	}
-	// Uma falha aqui não derruba nada: o avaliador periódico recupera.
 	out, err := combination.Evaluate(ctx, h.Remediation.Pool, combination.Options{AlertID: &res.AlertID})
 	if err != nil {
 		h.Log.Error("Combination evaluation failed", "alertId", res.AlertID, "err", err.Error())
-	} else if execute {
-		h.Automations.Run(ctx, out.Pending)
 	}
-	wg.Wait()
+	if !execute {
+		return nil
+	}
+	return func(ctx context.Context) {
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() { defer wg.Done(); h.Remediation.OnIngested(ctx, res) }()
+		h.Automations.Run(ctx, out.Pending)
+		wg.Wait()
+	}
 }

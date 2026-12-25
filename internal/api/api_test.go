@@ -15,8 +15,12 @@ import (
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers/legacy"
 	"github.com/granados-lucas/global-alerts-api/internal/api"
+	"github.com/granados-lucas/global-alerts-api/internal/combination"
 	"github.com/granados-lucas/global-alerts-api/internal/config"
 	"github.com/granados-lucas/global-alerts-api/internal/db/dbtest"
+	"github.com/granados-lucas/global-alerts-api/internal/hooks"
+	"github.com/granados-lucas/global-alerts-api/internal/outbound"
+	"github.com/granados-lucas/global-alerts-api/internal/remediation"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -37,7 +41,12 @@ func setup(t *testing.T) *env {
 func setupWith(t *testing.T, cfg config.Config) *env {
 	t.Helper()
 	pool := dbtest.New(t)
-	a := api.New(pool, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	a := api.New(pool, cfg, log)
+	// Mesmo encadeamento da produção; o executor só chama destinos permitidos (nenhum aqui).
+	exec := outbound.NewExecutor(cfg.AllowedHosts, func(string) string { return "" })
+	a.OnIngested = hooks.Hooks{Remediation: remediation.Runner{Pool: pool, Exec: exec, Log: log}, Automations: combination.Runner{Pool: pool, Exec: exec, Log: log}, Log: log}.Handle
+	a.RunAutomations = combination.Runner{Pool: pool, Exec: exec, Log: log}.Run
 	spec, err := openapi3.NewLoader().LoadFromFile("../../openapi/openapi.yaml")
 	if err != nil {
 		t.Fatal(err)

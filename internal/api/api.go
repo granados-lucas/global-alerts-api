@@ -42,10 +42,9 @@ type API struct {
 	RunAutomations func(context.Context, []combination.Pending)
 	// AfterResponse roda trabalho que não pode atrasar a resposta (remediações, automações).
 	AfterResponse func(func(context.Context))
-	// OnIngestedExec é como OnIngested, mas deixa desligar as chamadas de saída (reconciliação com remediate=false).
-	OnIngestedExec func(context.Context, ingest.Result, bool)
-	// OnIngested trata o que depende de uma transição aplicada (remediações, combinações); nil = nada a fazer.
-	OnIngested func(context.Context, ingest.Result)
+	// OnIngested trata o que depende de uma transição aplicada: avalia as combinações na hora e devolve o que roda
+	// depois da resposta (remediações e automações). execute=false não faz chamadas de saída. nil = nada a fazer.
+	OnIngested func(ctx context.Context, res ingest.Result, execute bool) func(context.Context)
 }
 
 func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
@@ -61,10 +60,11 @@ func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
 	}
 	a.Reconcile = reconcile.Service{Pool: pool, Known: known, Source: func(id string) providers.MonitorSource { return registry.Source(id, rc) }, Recover: mut.Recover,
 		OnIngested: func(ctx context.Context, res ingest.Result, execute bool) {
-			if a.OnIngestedExec != nil {
-				a.OnIngestedExec(ctx, res, execute)
-			} else if a.OnIngested != nil && execute {
-				a.OnIngested(ctx, res)
+			if a.OnIngested == nil {
+				return
+			}
+			if after := a.OnIngested(ctx, res, execute); after != nil {
+				after(ctx) // a reconciliação já roda em segundo plano
 			}
 		}}
 	return a

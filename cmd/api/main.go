@@ -45,7 +45,7 @@ func main() {
 	autos := combination.Runner{Pool: pool, Exec: exec, Log: log}
 	a.RunAutomations = autos.Run
 	hk := hooks.Hooks{Remediation: rem, Automations: autos, Log: log}
-	a.OnIngested, a.OnIngestedExec = hk.OnIngested, hk.Handle
+	a.OnIngested = hk.Handle
 	srv := &http.Server{Addr: cfg.Addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()

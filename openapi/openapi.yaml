@@ -699,14 +699,18 @@ components:
             id: { type: integer }
     RemediationRun:
       type: object
+      required: [id, remediationId, alertId, triggerState, status, at]
       properties:
         id: { type: integer }
         remediationId: { type: integer }
-        status: { type: string }
-        startedAt: { type: string, format: date-time }
+        alertId: { type: integer }
+        eventId: { type: integer, nullable: true }
+        triggerState: { $ref: "#/components/schemas/AlertState" }
+        status: { type: string, enum: [success, failed, skipped] }
         durationMs: { type: integer, nullable: true }
         httpStatus: { type: integer, nullable: true }
         error: { type: string, nullable: true }
+        at: { type: string, format: date-time }
     AuditEntry:
       type: object
       required: [id, at, kind, actor]
@@ -715,9 +719,13 @@ components:
         at: { type: string, format: date-time }
         kind: { type: string, example: state_changed }
         actor: { type: string }
+        alertId: { type: integer, nullable: true }
+        applicationId: { type: integer, nullable: true }
+        combinationId: { type: integer, nullable: true }
+        eventId: { type: integer, nullable: true }
         fromState: { $ref: "#/components/schemas/NullableAlertState" }
         toState: { $ref: "#/components/schemas/NullableAlertState" }
-        detail: { type: object, additionalProperties: true }
+        details: { type: object, additionalProperties: true }
     AlertDetail:
       type: object
       required: [alert, remediations, runs, audit, journeys, pendingMute]
@@ -752,12 +760,22 @@ components:
         state: { $ref: "#/components/schemas/AlertState" }
     MuteOperation:
       type: object
+      required: [id, alertId, action, status, actor, createdAt]
       properties:
         id: { type: integer }
         alertId: { type: integer }
         action: { type: string, enum: [mute, unmute] }
         status: { type: string }
+        actor: { type: string }
+        reason: { type: string, nullable: true }
+        minutes: { type: integer, nullable: true }
+        until: { type: string, format: date-time, nullable: true }
+        scope: { type: string, nullable: true }
+        allScopes: { type: boolean }
+        recovered: { type: boolean }
+        error: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
     Counts:
       type: object
       required: [ok, warn, alert, no_data]

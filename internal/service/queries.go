@@ -363,12 +363,12 @@ func (q Queries) AlertDetail(ctx context.Context, id int64) (*AlertDetail, error
 	}
 	runRows.Close()
 
-	arows, err := q.Pool.Query(ctx, `SELECT `+auditColumns+` FROM audit_log WHERE alert_id = $1 ORDER BY id DESC LIMIT 200`, id)
+	arows, err := q.Pool.Query(ctx, `SELECT `+AuditColumns+` FROM audit_log WHERE alert_id = $1 ORDER BY id DESC LIMIT 200`, id)
 	if err != nil {
 		return nil, err
 	}
 	for arows.Next() {
-		e, err := scanAudit(arows)
+		e, err := ScanAudit(arows)
 		if err != nil {
 			arows.Close()
 			return nil, err

@@ -94,9 +94,9 @@ type AuditEntry struct {
 	Details       json.RawMessage `json:"details"`
 }
 
-const auditColumns = `id, at, kind::text, actor, alert_id, application_id, combination_id, from_state::text, to_state::text, event_id, details`
+const AuditColumns = `id, at, kind::text, actor, alert_id, application_id, combination_id, from_state::text, to_state::text, event_id, details`
 
-func scanAudit(rows pgx.Rows) (AuditEntry, error) {
+func ScanAudit(rows pgx.Rows) (AuditEntry, error) {
 	var e AuditEntry
 	err := rows.Scan(&e.ID, &e.At, &e.Kind, &e.Actor, &e.AlertID, &e.ApplicationID, &e.CombinationID, &e.FromState, &e.ToState, &e.EventID, &e.Details)
 	return e, err

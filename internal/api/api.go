@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"github.com/granados-lucas/global-alerts-api/internal/apperr"
+	"github.com/granados-lucas/global-alerts-api/internal/combination"
 	"github.com/granados-lucas/global-alerts-api/internal/config"
 	am "github.com/granados-lucas/global-alerts-api/internal/domain/alertmachine"
 	"github.com/granados-lucas/global-alerts-api/internal/httpx"
@@ -25,6 +26,9 @@ type API struct {
 	Alerts  service.Alerts
 	Journey service.Journeys
 	Queries service.Queries
+	Combos  combination.Service
+	// RunAutomations executa as automações de combinação (depois da resposta); nil = não executa.
+	RunAutomations func(context.Context, []combination.Pending)
 	// AfterResponse roda trabalho que não pode atrasar a resposta (remediações, automações).
 	AfterResponse func(func(context.Context))
 	// OnIngested trata o que depende de uma transição aplicada (remediações, combinações); nil = nada a fazer.
@@ -34,7 +38,7 @@ type API struct {
 func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
 	return &API{
 		Pool: pool, Cfg: cfg, Log: log,
-		Alerts: service.Alerts{Pool: pool}, Journey: service.Journeys{Pool: pool}, Queries: service.Queries{Pool: pool},
+		Alerts: service.Alerts{Pool: pool}, Journey: service.Journeys{Pool: pool}, Queries: service.Queries{Pool: pool}, Combos: combination.Service{Pool: pool},
 		AfterResponse: func(f func(context.Context)) { go f(context.WithoutCancel(context.Background())) },
 	}
 }
@@ -51,6 +55,15 @@ func (a *API) Handler() http.Handler {
 	m.HandleFunc("DELETE /api/alerts/{id}", a.withID(a.archiveAlert))
 	m.HandleFunc("POST /api/alerts/{id}/remediations", a.withID(a.createRemediation))
 	m.HandleFunc("PATCH /api/alerts/{id}/remediations/{remediationId}", a.withID(a.patchRemediation))
+
+	m.HandleFunc("GET /api/combinations", a.listCombinations)
+	m.HandleFunc("POST /api/combinations", a.createCombination)
+	m.HandleFunc("POST /api/combinations/evaluate", a.evaluateCombinations)
+	m.HandleFunc("GET /api/combinations/{id}", a.withID(a.getCombination))
+	m.HandleFunc("PATCH /api/combinations/{id}", a.withID(a.patchCombination))
+	m.HandleFunc("DELETE /api/combinations/{id}", a.withID(a.archiveCombination))
+	m.HandleFunc("POST /api/combinations/{id}/automations", a.withID(a.createAutomation))
+	m.HandleFunc("PATCH /api/combinations/{id}/automations/{automationId}", a.withID(a.patchAutomation))
 
 	m.HandleFunc("GET /api/applications", a.listApplications)
 	m.HandleFunc("GET /api/applications/{name}", a.getApplication)

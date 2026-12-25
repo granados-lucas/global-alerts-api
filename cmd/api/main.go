@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
@@ -16,7 +15,7 @@ import (
 	"github.com/granados-lucas/global-alerts-api/internal/combination"
 	"github.com/granados-lucas/global-alerts-api/internal/config"
 	"github.com/granados-lucas/global-alerts-api/internal/db"
-	"github.com/granados-lucas/global-alerts-api/internal/ingest"
+	"github.com/granados-lucas/global-alerts-api/internal/hooks"
 	"github.com/granados-lucas/global-alerts-api/internal/outbound"
 	"github.com/granados-lucas/global-alerts-api/internal/remediation"
 )
@@ -44,26 +43,8 @@ func main() {
 	rem := remediation.Runner{Pool: pool, Exec: exec, Log: log}
 	autos := combination.Runner{Pool: pool, Exec: exec, Log: log}
 	a.RunAutomations = autos.Run
-	// Depois de cada transição aplicada: remediações do alerta e reavaliação das combinações que o contêm.
-	a.OnIngested = func(ctx context.Context, res ingest.Result) {
-		if res.Outcome != ingest.Applied {
-			return
-		}
-		var wg sync.WaitGroup
-		wg.Add(2)
-		go func() { defer wg.Done(); rem.OnIngested(ctx, res) }()
-		go func() {
-			defer wg.Done()
-			// Uma falha aqui não derruba nada: o avaliador periódico recupera.
-			out, err := combination.Evaluate(ctx, pool, combination.Options{AlertID: &res.AlertID})
-			if err != nil {
-				log.Error("Combination evaluation failed", "alertId", res.AlertID, "err", err.Error())
-				return
-			}
-			autos.Run(ctx, out.Pending)
-		}()
-		wg.Wait()
-	}
+	hk := hooks.Hooks{Remediation: rem, Automations: autos, Log: log}
+	a.OnIngested, a.OnIngestedExec = hk.OnIngested, hk.Handle
 	srv := &http.Server{Addr: cfg.Addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()

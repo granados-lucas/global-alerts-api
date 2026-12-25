@@ -92,3 +92,6 @@ func Edges() []Edge {
 	}
 	return edges
 }
+
+// StateFor devolve o estado a que um evento leva (vazio se o evento é desconhecido).
+func StateFor(e Event) State { return target[e] }

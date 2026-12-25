@@ -16,7 +16,8 @@ type fakeDatadog struct {
 	mu    sync.Mutex
 	calls []string
 	state string
-	fail  int // status HTTP a devolver (0 = ok)
+	fail  int    // status HTTP a devolver (0 = ok)
+	list  string // corpo de GET /api/v1/monitor
 }
 
 func newFakeDatadog(t *testing.T) *fakeDatadog {
@@ -25,6 +26,14 @@ func newFakeDatadog(t *testing.T) *fakeDatadog {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.calls = append(f.calls, r.URL.Path+"?"+r.URL.RawQuery)
+		if r.Method == "GET" && r.URL.Path == "/api/v1/monitor" {
+			if r.URL.Query().Get("page") != "0" {
+				_, _ = w.Write([]byte(`[]`))
+				return
+			}
+			_, _ = w.Write([]byte(f.list))
+			return
+		}
 		if f.fail != 0 {
 			w.WriteHeader(f.fail)
 			_, _ = w.Write([]byte(`{"errors":["nope"]}`))

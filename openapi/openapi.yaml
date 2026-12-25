@@ -909,7 +909,7 @@ components:
       properties:
         id: { type: integer }
         provider: { type: string }
-        status: { type: string, enum: [running, completed, partial, failed] }
+        status: { type: string, enum: [running, succeeded, partial, failed] }
         dryRun: { type: boolean }
         options: { $ref: "#/components/schemas/ReconcileOptions" }
         summary: { type: object, additionalProperties: true, description: Contagens e até 100 detalhes. }

@@ -19,35 +19,50 @@ import (
 	"github.com/granados-lucas/global-alerts-api/internal/providers"
 	"github.com/granados-lucas/global-alerts-api/internal/providers/datadog"
 	"github.com/granados-lucas/global-alerts-api/internal/providers/registry"
+	"github.com/granados-lucas/global-alerts-api/internal/reconcile"
 	"github.com/granados-lucas/global-alerts-api/internal/service"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type API struct {
-	Pool    *pgxpool.Pool
-	Cfg     config.Config
-	Log     *slog.Logger
-	Alerts  service.Alerts
-	Journey service.Journeys
-	Queries service.Queries
-	Combos  combination.Service
-	Muting  muting.Service
+	Pool      *pgxpool.Pool
+	Cfg       config.Config
+	Log       *slog.Logger
+	Alerts    service.Alerts
+	Journey   service.Journeys
+	Queries   service.Queries
+	Combos    combination.Service
+	Muting    muting.Service
+	Reconcile reconcile.Service
 	// RunAutomations executa as automações de combinação (depois da resposta); nil = não executa.
 	RunAutomations func(context.Context, []combination.Pending)
 	// AfterResponse roda trabalho que não pode atrasar a resposta (remediações, automações).
 	AfterResponse func(func(context.Context))
+	// OnIngestedExec é como OnIngested, mas deixa desligar as chamadas de saída (reconciliação com remediate=false).
+	OnIngestedExec func(context.Context, ingest.Result, bool)
 	// OnIngested trata o que depende de uma transição aplicada (remediações, combinações); nil = nada a fazer.
 	OnIngested func(context.Context, ingest.Result)
 }
 
 func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
 	rc := RegistryConfig(cfg)
-	return &API{
+	known := func(id string) bool { return registry.Get(id, rc) != nil }
+	mut := muting.Service{Pool: pool, Known: known, Control: func(id string) providers.MonitorControl { return registry.Control(id, rc) }}
+	a := &API{
 		Pool: pool, Cfg: cfg, Log: log,
-		Muting: muting.Service{Pool: pool, Known: func(id string) bool { return registry.Get(id, rc) != nil }, Control: func(id string) providers.MonitorControl { return registry.Control(id, rc) }},
+		Muting: mut,
 		Alerts: service.Alerts{Pool: pool}, Journey: service.Journeys{Pool: pool}, Queries: service.Queries{Pool: pool}, Combos: combination.Service{Pool: pool},
 		AfterResponse: func(f func(context.Context)) { go f(context.WithoutCancel(context.Background())) },
 	}
+	a.Reconcile = reconcile.Service{Pool: pool, Known: known, Source: func(id string) providers.MonitorSource { return registry.Source(id, rc) }, Recover: mut.Recover,
+		OnIngested: func(ctx context.Context, res ingest.Result, execute bool) {
+			if a.OnIngestedExec != nil {
+				a.OnIngestedExec(ctx, res, execute)
+			} else if a.OnIngested != nil && execute {
+				a.OnIngested(ctx, res)
+			}
+		}}
+	return a
 }
 
 // Handler devolve o roteador. Rotas dinâmicas: sem cache.
@@ -76,6 +91,10 @@ func (a *API) Handler() http.Handler {
 	m.HandleFunc("POST /api/alerts/{id}/unmute", a.withID(a.unmuteAlert))
 	m.HandleFunc("GET /api/mute-operations", a.listMuteOperations)
 	m.HandleFunc("POST /api/mute-operations/recover", a.recoverMuteOperations)
+
+	m.HandleFunc("GET /api/reconciliation", a.listReconciliations)
+	m.HandleFunc("POST /api/reconciliation", a.startReconciliation)
+	m.HandleFunc("GET /api/reconciliation/{id}", a.withID(a.getReconciliation))
 
 	m.HandleFunc("GET /api/applications", a.listApplications)
 	m.HandleFunc("GET /api/applications/{name}", a.getApplication)

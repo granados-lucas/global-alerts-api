@@ -3,6 +3,7 @@
 package providers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"time"
@@ -27,3 +28,26 @@ type NormalizedEvent struct {
 
 // ErrPayload indica corpo inválido para a fonte (o webhook responde 400).
 var ErrPayload = errors.New("invalid payload")
+
+// Provider normaliza o corpo do webhook de uma fonte.
+type Provider interface {
+	ID() string
+	// Parse valida e normaliza o corpo; devolve erro que envolve ErrPayload se for inválido.
+	Parse(body []byte) (NormalizedEvent, error)
+}
+
+// Handshaker trata mensagens de protocolo que não são eventos (ex.: confirmação de assinatura do SNS).
+// Devolve nil quando a mensagem não é de protocolo e o fluxo segue para Parse.
+type Handshaker interface {
+	Handshake(ctx context.Context, body []byte) (*HandshakeResult, error)
+}
+
+type HandshakeResult struct{ Message string }
+
+// APIError é a falha ao falar com a API da fonte. Status 0 = sem resposta (rede).
+type APIError struct {
+	Message string
+	Status  int
+}
+
+func (e *APIError) Error() string { return e.Message }

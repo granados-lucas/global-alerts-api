@@ -1,0 +1,11 @@
+# PostgreSQL só para os testes: docker compose -f compose.test.yaml up -d
+# export TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5440/postgres?sslmode=disable
+name: global-alerts-api-test
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: test
+    ports:
+      - "127.0.0.1:5440:5432"
+    tmpfs: [/var/lib/postgresql/data]

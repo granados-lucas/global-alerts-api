@@ -8,7 +8,7 @@ Reconstrução do projeto original (`granados-lucas/alert-state-machine`, TypeSc
 
 | Fase | O quê | Situação |
 |---|---|---|
-| 0 | Contrato OpenAPI | pendente |
+| 0 | Contrato OpenAPI (`openapi/openapi.yaml`, validado por teste) | feito; revisão do usuário pendente |
 | 1 | Domínio puro (`internal/domain`) | feito: máquina de estados, combinações, saúde, silêncio |
 | 2 em diante | Banco, ingestão, provedores, API, workers | pendente |
 

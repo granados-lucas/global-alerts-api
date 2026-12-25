@@ -948,10 +948,12 @@ components:
         trigger: { type: string, enum: [manual, schedule], default: manual }
     ReconciliationRun:
       type: object
-      required: [id, status, dryRun]
+      required: [id, provider, trigger, actor, status, dryRun, startedAt]
       properties:
         id: { type: integer }
         provider: { type: string }
+        trigger: { type: string, enum: [manual, schedule] }
+        actor: { type: string }
         status: { type: string, enum: [running, succeeded, partial, failed] }
         dryRun: { type: boolean }
         options: { $ref: "#/components/schemas/ReconcileOptions" }
@@ -962,7 +964,7 @@ components:
         finishedAt: { type: string, format: date-time, nullable: true }
     Telemetry:
       type: object
-      required: [db, webhookEnabled, alertsByState, providers, pendingMutes, recentRemediations, combinationsByState]
+      required: [db, webhookEnabled, alertsByState, providers, pendingMutes, recentRemediations, combinationsByState, version, uptimeMinutes]
       properties:
         db:
           type: object
@@ -977,6 +979,7 @@ components:
           type: array
           items:
             type: object
+            required: [id, control, source]
             properties:
               id: { type: string }
               control: { type: boolean }
@@ -984,12 +987,24 @@ components:
               lastEventAt: { type: string, format: date-time, nullable: true }
         pendingMutes:
           type: object
+          required: [count]
           properties:
             count: { type: integer }
             oldestAt: { type: string, format: date-time, nullable: true }
-        lastReconciliation: { type: object, nullable: true, additionalProperties: true }
+        lastReconciliation:
+          type: object
+          nullable: true
+          required: [id, provider, status, startedAt, dryRun]
+          properties:
+            id: { type: integer }
+            provider: { type: string }
+            status: { type: string, enum: [running, succeeded, partial, failed] }
+            startedAt: { type: string, format: date-time }
+            finishedAt: { type: string, format: date-time, nullable: true }
+            dryRun: { type: boolean }
         recentRemediations:
           type: object
+          required: [total, failed, skipped]
           properties:
             total: { type: integer }
             failed: { type: integer }

@@ -1,0 +1,145 @@
+// Package api liga as rotas HTTP aos serviços. As rotas são as do projeto original (ver openapi/openapi.yaml).
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/granados-lucas/global-alerts-api/internal/apperr"
+	"github.com/granados-lucas/global-alerts-api/internal/config"
+	am "github.com/granados-lucas/global-alerts-api/internal/domain/alertmachine"
+	"github.com/granados-lucas/global-alerts-api/internal/httpx"
+	"github.com/granados-lucas/global-alerts-api/internal/ingest"
+	"github.com/granados-lucas/global-alerts-api/internal/service"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type API struct {
+	Pool    *pgxpool.Pool
+	Cfg     config.Config
+	Log     *slog.Logger
+	Alerts  service.Alerts
+	Journey service.Journeys
+	Queries service.Queries
+	// AfterResponse roda trabalho que não pode atrasar a resposta (remediações, automações).
+	AfterResponse func(func(context.Context))
+	// OnIngested trata o que depende de uma transição aplicada (remediações, combinações); nil = nada a fazer.
+	OnIngested func(context.Context, ingest.Result)
+}
+
+func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
+	return &API{
+		Pool: pool, Cfg: cfg, Log: log,
+		Alerts: service.Alerts{Pool: pool}, Journey: service.Journeys{Pool: pool}, Queries: service.Queries{Pool: pool},
+		AfterResponse: func(f func(context.Context)) { go f(context.WithoutCancel(context.Background())) },
+	}
+}
+
+// Handler devolve o roteador. Rotas dinâmicas: sem cache.
+func (a *API) Handler() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("POST /api/webhooks", a.webhook)
+
+	m.HandleFunc("GET /api/alerts", a.listAlerts)
+	m.HandleFunc("POST /api/alerts", a.createAlert)
+	m.HandleFunc("GET /api/alerts/{id}", a.withID(a.getAlert))
+	m.HandleFunc("PATCH /api/alerts/{id}", a.withID(a.patchAlert))
+	m.HandleFunc("DELETE /api/alerts/{id}", a.withID(a.archiveAlert))
+	m.HandleFunc("POST /api/alerts/{id}/remediations", a.withID(a.createRemediation))
+	m.HandleFunc("PATCH /api/alerts/{id}/remediations/{remediationId}", a.withID(a.patchRemediation))
+
+	m.HandleFunc("GET /api/applications", a.listApplications)
+	m.HandleFunc("GET /api/applications/{name}", a.getApplication)
+	m.HandleFunc("GET /api/recent-changes", a.recentChanges)
+	m.HandleFunc("GET /api/state-machine", a.stateMachine)
+
+	m.HandleFunc("GET /api/journeys", a.listJourneys)
+	m.HandleFunc("POST /api/journeys", a.createJourney)
+	m.HandleFunc("GET /api/journeys/{id}", a.withID(a.getJourney))
+	m.HandleFunc("PATCH /api/journeys/{id}", a.withID(a.patchJourney))
+	m.HandleFunc("DELETE /api/journeys/{id}", a.withID(a.deleteJourney))
+	m.HandleFunc("PUT /api/journeys/{id}/applications", a.withID(a.putJourneyApplications))
+
+	m.HandleFunc("GET /api/health/live", func(w http.ResponseWriter, _ *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
+	m.HandleFunc("GET /api/health", a.ready)
+	return m
+}
+
+var idRe = regexp.MustCompile(`^\d{1,15}$`)
+
+func parseID(v string) (int64, bool) {
+	if !idRe.MatchString(v) {
+		return 0, false
+	}
+	n, _ := strconv.ParseInt(v, 10, 64)
+	return n, true
+}
+
+// withID valida {id} (inteiro positivo de até 15 dígitos; senão 400 "invalid id").
+func (a *API) withID(h func(http.ResponseWriter, *http.Request, int64)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := parseID(r.PathValue("id"))
+		if !ok || id == 0 {
+			httpx.Error(w, http.StatusBadRequest, "invalid id")
+			return
+		}
+		h(w, r, id)
+	}
+}
+
+func (a *API) actor(r *http.Request) string { return httpx.Actor(r, a.Cfg.AuthUserHeader) }
+
+func (a *API) ready(w http.ResponseWriter, r *http.Request) {
+	var one int
+	if err := a.Pool.QueryRow(r.Context(), "SELECT 1").Scan(&one); err != nil {
+		httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "database unavailable"})
+		return
+	}
+	httpx.JSON(w, 200, map[string]string{"status": "ok"})
+}
+
+func (a *API) stateMachine(w http.ResponseWriter, _ *http.Request) {
+	httpx.JSON(w, 200, map[string]any{"states": am.States, "events": am.Events, "edges": edges()})
+}
+
+type edgeJSON struct {
+	From  am.State `json:"from"`
+	Event am.Event `json:"event"`
+	To    am.State `json:"to"`
+}
+
+func edges() []edgeJSON {
+	var out []edgeJSON
+	for _, e := range am.Edges() {
+		out = append(out, edgeJSON{e.From, e.Event, e.To})
+	}
+	return out
+}
+
+func invalidQuery(path, message string) error {
+	return apperr.Invalid(apperr.Issue{Path: path, Message: message})
+}
+
+func intParam(r *http.Request, name string, min, max int64) (int64, error) {
+	v := r.URL.Query().Get(name)
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < min || n > max {
+		return 0, invalidQuery(name, "must be an integer between "+strconv.FormatInt(min, 10)+" and "+strconv.FormatInt(max, 10))
+	}
+	return n, nil
+}
+
+func decodeBody[T any](r *http.Request) (T, error) {
+	var v T
+	err := httpx.Decode(r, &v)
+	return v, err
+}
+
+func marshal(v any) json.RawMessage { b, _ := json.Marshal(v); return b }

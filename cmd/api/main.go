@@ -1,0 +1,61 @@
+// Comando api: serve a API HTTP do Global Alerts.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/granados-lucas/global-alerts-api/internal/api"
+	"github.com/granados-lucas/global-alerts-api/internal/config"
+	"github.com/granados-lucas/global-alerts-api/internal/db"
+)
+
+func main() {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		slog.Error("configuração inválida", "err", err.Error())
+		os.Exit(2)
+	}
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level(cfg.LogLevel)}))
+	slog.SetDefault(log)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Error("banco", "err", err.Error())
+		os.Exit(1)
+	}
+	defer pool.Close()
+
+	srv := &http.Server{Addr: cfg.Addr, Handler: api.New(pool, cfg, log).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdown)
+	}()
+	log.Info("api no ar", "addr", cfg.Addr)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("servidor", "err", err.Error())
+		os.Exit(1)
+	}
+}
+
+func level(name string) slog.Level {
+	switch name {
+	case "debug", "trace":
+		return slog.LevelDebug
+	case "warn":
+		return slog.LevelWarn
+	case "error", "fatal":
+		return slog.LevelError
+	}
+	return slog.LevelInfo
+}

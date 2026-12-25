@@ -621,6 +621,7 @@ components:
               path: { type: string, example: application }
               message: { type: string }
     AlertState: { type: string, enum: [ok, warn, alert, no_data] }
+    NullableAlertState: { type: string, nullable: true, enum: [ok, warn, alert, no_data, null] }
     Priority:
       type: integer
       minimum: 1
@@ -714,8 +715,8 @@ components:
         at: { type: string, format: date-time }
         kind: { type: string, example: state_changed }
         actor: { type: string }
-        fromState: { $ref: "#/components/schemas/AlertState" }
-        toState: { $ref: "#/components/schemas/AlertState" }
+        fromState: { $ref: "#/components/schemas/NullableAlertState" }
+        toState: { $ref: "#/components/schemas/NullableAlertState" }
         detail: { type: object, additionalProperties: true }
     AlertDetail:
       type: object
@@ -772,7 +773,7 @@ components:
         name: { type: string }
         counts: { $ref: "#/components/schemas/Counts" }
         total: { type: integer }
-        status: { $ref: "#/components/schemas/AlertState", nullable: true, description: Cor (pior estado já com o rebaixamento de P4 e P5 em alert para warn). Nulo sem alertas. }
+        status: { $ref: "#/components/schemas/NullableAlertState" }
         health: { type: integer, minimum: 0, maximum: 100, nullable: true, description: Índice ponderado pela prioridade; 100 = saudável. }
         downgraded: { type: integer, description: Alertas em alert que não deixam vermelho por serem P4 ou P5. }
         buckets:
@@ -791,15 +792,22 @@ components:
         id: { type: integer }
         name: { type: string }
         description: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        applications: { type: array, items: { type: string }, description: Nomes das aplicações (resposta de criação). }
     Journey:
       allOf:
-        - $ref: "#/components/schemas/JourneyRef"
+        - type: object
+          required: [id, name]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            description: { type: string, nullable: true }
         - type: object
           properties:
-            applications: { type: array, items: { type: string } }
+            applications: { type: array, items: { $ref: "#/components/schemas/HealthSummary" } }
             counts: { $ref: "#/components/schemas/Counts" }
             total: { type: integer }
-            status: { $ref: "#/components/schemas/AlertState", nullable: true }
+            status: { $ref: "#/components/schemas/NullableAlertState" }
             health: { type: integer, nullable: true }
             downgraded: { type: integer }
     RecentChange:
@@ -811,7 +819,7 @@ components:
         alertId: { type: integer }
         alertName: { type: string }
         application: { type: string }
-        fromState: { $ref: "#/components/schemas/AlertState", nullable: true }
+        fromState: { $ref: "#/components/schemas/NullableAlertState" }
         toState: { $ref: "#/components/schemas/AlertState" }
     CombinationRule: { type: string, enum: [and, or, at_least] }
     CombinationState: { type: string, enum: [ok, pending, alert] }

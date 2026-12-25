@@ -11,6 +11,7 @@ import (
 
 	"github.com/granados-lucas/global-alerts-api/internal/audit"
 	"github.com/granados-lucas/global-alerts-api/internal/ingest"
+	"github.com/granados-lucas/global-alerts-api/internal/metrics"
 	"github.com/granados-lucas/global-alerts-api/internal/outbound"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -63,6 +64,7 @@ func (r Runner) Run(ctx context.Context, alertID int64, from, to string, eventID
 		go func() {
 			defer wg.Done()
 			out := r.Exec.Run(ctx, rem.target, spec)
+			metrics.Inc("remediation_runs_total", metrics.Labels{"status": out.Status})
 			if err := r.record(ctx, rem, a.id, eventID, to, out); err != nil {
 				r.Log.Error("Remediation run not recorded", "remediationId", rem.id, "err", err.Error())
 			}

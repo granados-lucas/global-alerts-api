@@ -6,11 +6,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
+	"time"
 
 	"github.com/granados-lucas/global-alerts-api/internal/httpx"
 	"github.com/granados-lucas/global-alerts-api/internal/ingest"
+	"github.com/granados-lucas/global-alerts-api/internal/metrics"
 	"github.com/granados-lucas/global-alerts-api/internal/providers"
 	"github.com/granados-lucas/global-alerts-api/internal/providers/registry"
 )
@@ -32,67 +35,76 @@ func (a *API) webhook(w http.ResponseWriter, r *http.Request) {
 		requestID = newRequestID()
 	}
 	w.Header().Set("X-Request-Id", requestID)
-	log := a.Log.With("requestId", requestID)
+	started := time.Now()
+	source := "unknown" // rótulo das métricas: só valores conhecidos, sem cardinalidade livre
+	outcome := a.handleWebhook(w, r, a.Log.With("requestId", requestID), &source)
+	metrics.Inc("webhook_requests_total", metrics.Labels{"provider": source, "outcome": outcome})
+	metrics.Observe("webhook_duration_seconds", metrics.Labels{"provider": source}, time.Since(started).Seconds())
+}
 
+// handleWebhook responde e devolve o desfecho para as métricas.
+func (a *API) handleWebhook(w http.ResponseWriter, r *http.Request, log *slog.Logger, source *string) string {
 	if !providers.Authenticate(a.Cfg.WebhookSecret, r.Header) {
 		log.Warn("Webhook rejected: invalid credentials")
 		httpx.Error(w, http.StatusUnauthorized, "unauthorized")
-		return
+		return "unauthorized"
 	}
 	body, err := httpx.ReadBody(r)
 	if err != nil {
 		httpx.Respond(w, err)
-		return
+		return "rejected"
 	}
 	if !json.Valid(body) {
 		httpx.Error(w, http.StatusBadRequest, "invalid JSON")
-		return
+		return "rejected"
 	}
 	id := providers.SourceOf(body)
 	provider := registry.Get(id, RegistryConfig(a.Cfg))
 	if provider == nil {
 		log.Warn("Webhook rejected: unknown source")
 		httpx.Error(w, http.StatusBadRequest, "unknown source")
-		return
+		return "unknown_source"
 	}
+	*source = id
 	if h, ok := provider.(providers.Handshaker); ok {
 		handled, err := h.Handshake(r.Context(), body)
 		if err != nil {
-			a.webhookError(w, log, id, err)
-			return
+			return a.webhookError(w, log, id, err)
 		}
 		if handled != nil {
 			log.Info("Webhook handshake handled", "source", id, "message", handled.Message)
 			httpx.JSON(w, 200, map[string]string{"status": "handshake", "message": handled.Message})
-			return
+			return "handshake"
 		}
 	}
 	event, err := provider.Parse(body)
 	if err != nil {
-		a.webhookError(w, log, id, err)
-		return
+		return a.webhookError(w, log, id, err)
 	}
 	result, err := ingest.Ingest(r.Context(), a.Pool, event, "")
 	if err != nil {
-		a.webhookError(w, log, id, err)
-		return
+		return a.webhookError(w, log, id, err)
 	}
 	if result.Status == ingest.Duplicate {
 		httpx.JSON(w, 200, map[string]string{"status": "duplicate"})
-		return
+		return "duplicate"
 	}
 	a.afterIngest(result)
 	log.Info("Webhook processed", "source", id, "alertId", result.AlertID, "outcome", result.Outcome, "to", result.To)
 	httpx.JSON(w, 200, map[string]any{"status": result.Outcome, "alertId": result.AlertID, "state": result.To})
+	return string(result.Outcome)
 }
 
-func (a *API) webhookError(w http.ResponseWriter, log interface{ Warn(string, ...any) }, source string, err error) {
+func (a *API) webhookError(w http.ResponseWriter, log *slog.Logger, source string, err error) string {
 	if errors.Is(err, providers.ErrPayload) {
 		log.Warn("Webhook rejected: invalid payload", "source", source, "reason", err.Error())
 		httpx.Error(w, http.StatusBadRequest, "invalid payload")
-		return
+		return "invalid"
 	}
-	httpx.Respond(w, err)
+	if httpx.Respond(w, err) >= 500 {
+		return "error"
+	}
+	return "rejected"
 }
 
 // afterIngest é o ponto onde remediações e automações de combinação entram depois da resposta.

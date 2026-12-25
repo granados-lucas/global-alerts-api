@@ -39,6 +39,7 @@ func main() {
 	defer pool.Close()
 
 	a := api.New(pool, cfg, log)
+	a.Version = os.Getenv("APP_VERSION")
 	exec := outbound.NewExecutor(cfg.AllowedHosts, os.Getenv)
 	rem := remediation.Runner{Pool: pool, Exec: exec, Log: log}
 	autos := combination.Runner{Pool: pool, Exec: exec, Log: log}

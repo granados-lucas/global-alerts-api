@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/granados-lucas/global-alerts-api/internal/apperr"
+	"github.com/granados-lucas/global-alerts-api/internal/metrics"
 	"github.com/granados-lucas/global-alerts-api/internal/providers"
 )
 
@@ -57,48 +58,52 @@ func Error(w http.ResponseWriter, status int, message string) {
 }
 
 // Respond converte um erro em resposta; o que não é conhecido vira 500 sem detalhes internos.
-func Respond(w http.ResponseWriter, err error) {
+func Respond(w http.ResponseWriter, err error) (status int) {
+	send := func(code int, message string) { status = code; Error(w, code, message) }
 	switch {
 	case errors.Is(err, ErrTooLarge):
-		Error(w, http.StatusRequestEntityTooLarge, "payload too large")
+		send(http.StatusRequestEntityTooLarge, "payload too large")
 	case errors.Is(err, errInvalidJSON):
-		Error(w, http.StatusBadRequest, "invalid JSON")
+		send(http.StatusBadRequest, "invalid JSON")
 	}
 	if w.Header().Get("Content-Type") != "" {
-		return
+		return status
 	}
 	var pe *providers.APIError
 	if errors.As(err, &pe) {
-		status := http.StatusBadGateway
+		code := http.StatusBadGateway
 		if pe.Status == http.StatusNotFound {
-			status = http.StatusNotFound
+			code = http.StatusNotFound
 		}
-		Error(w, status, pe.Message)
-		return
+		send(code, pe.Message)
+		return status
 	}
 	if e, ok := apperr.As(err); ok {
 		switch e.Kind {
 		case apperr.Validation:
 			if len(e.Issues) > 0 {
-				JSON(w, http.StatusBadRequest, map[string]any{"error": e.Message, "issues": e.Issues})
+				status = http.StatusBadRequest
+				JSON(w, status, map[string]any{"error": e.Message, "issues": e.Issues})
 			} else {
-				Error(w, http.StatusBadRequest, e.Message)
+				send(http.StatusBadRequest, e.Message)
 			}
 		case apperr.NotFound:
-			Error(w, http.StatusNotFound, e.Message)
+			send(http.StatusNotFound, e.Message)
 		case apperr.Conflict:
-			Error(w, http.StatusConflict, e.Message)
+			send(http.StatusConflict, e.Message)
 		case apperr.NotConfigured:
-			Error(w, http.StatusServiceUnavailable, e.Message)
+			send(http.StatusServiceUnavailable, e.Message)
 		case apperr.Unsupported:
-			Error(w, http.StatusNotImplemented, e.Message)
+			send(http.StatusNotImplemented, e.Message)
 		case apperr.BadGateway:
-			Error(w, http.StatusBadGateway, e.Message)
+			send(http.StatusBadGateway, e.Message)
 		}
-		return
+		return status
 	}
 	slog.Error("erro não tratado", "err", err.Error())
-	Error(w, http.StatusInternalServerError, "internal error")
+	metrics.Inc("unhandled_errors_total", nil)
+	send(http.StatusInternalServerError, "internal error")
+	return status
 }
 
 var errInvalidJSON = errors.New("invalid JSON")

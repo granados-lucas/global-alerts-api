@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/granados-lucas/global-alerts-api/internal/apperr"
 	"github.com/granados-lucas/global-alerts-api/internal/combination"
@@ -34,6 +35,9 @@ type API struct {
 	Combos    combination.Service
 	Muting    muting.Service
 	Reconcile reconcile.Service
+	// Version e StartedAt aparecem em /api/status e /api/metrics.
+	Version   string
+	StartedAt time.Time
 	// RunAutomations executa as automações de combinação (depois da resposta); nil = não executa.
 	RunAutomations func(context.Context, []combination.Pending)
 	// AfterResponse roda trabalho que não pode atrasar a resposta (remediações, automações).
@@ -49,7 +53,8 @@ func New(pool *pgxpool.Pool, cfg config.Config, log *slog.Logger) *API {
 	known := func(id string) bool { return registry.Get(id, rc) != nil }
 	mut := muting.Service{Pool: pool, Known: known, Control: func(id string) providers.MonitorControl { return registry.Control(id, rc) }}
 	a := &API{
-		Pool: pool, Cfg: cfg, Log: log,
+		StartedAt: time.Now(),
+		Pool:      pool, Cfg: cfg, Log: log,
 		Muting: mut,
 		Alerts: service.Alerts{Pool: pool}, Journey: service.Journeys{Pool: pool}, Queries: service.Queries{Pool: pool}, Combos: combination.Service{Pool: pool},
 		AfterResponse: func(f func(context.Context)) { go f(context.WithoutCancel(context.Background())) },
@@ -108,6 +113,8 @@ func (a *API) Handler() http.Handler {
 	m.HandleFunc("DELETE /api/journeys/{id}", a.withID(a.deleteJourney))
 	m.HandleFunc("PUT /api/journeys/{id}/applications", a.withID(a.putJourneyApplications))
 
+	m.HandleFunc("GET /api/status", a.status)
+	m.HandleFunc("GET /api/metrics", a.metrics)
 	m.HandleFunc("GET /api/health/live", func(w http.ResponseWriter, _ *http.Request) { httpx.JSON(w, 200, map[string]string{"status": "ok"}) })
 	m.HandleFunc("GET /api/health", a.ready)
 	return m

@@ -928,7 +928,7 @@ components:
             up: { type: boolean }
             latencyMs: { type: number, nullable: true }
         webhookEnabled: { type: boolean }
-        pool: { type: object, nullable: true, properties: { total: { type: integer }, idle: { type: integer }, waiting: { type: integer } } }
+        pool: { type: object, nullable: true, properties: { total: { type: integer }, idle: { type: integer }, acquired: { type: integer } } }
         alertsByState: { type: object, additionalProperties: { type: integer } }
         providers:
           type: array

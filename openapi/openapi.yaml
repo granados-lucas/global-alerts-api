@@ -423,7 +423,7 @@ paths:
                 type: object
                 required: [items]
                 properties:
-                  items: { type: array, items: { $ref: "#/components/schemas/Combination" } }
+                  items: { type: array, items: { $ref: "#/components/schemas/CombinationView" } }
     post:
       tags: [combinacoes]
       summary: Cria e já avalia a combinação
@@ -694,7 +694,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/OutboundCall"
         - type: object
-          required: [id]
+          required: [id, method, headers, triggerStates, timeoutMs, enabled]
           properties:
             id: { type: integer }
     RemediationRun:
@@ -734,6 +734,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/AlertListItem"
             - type: object
+              required: [tags, createdAt]
               properties:
                 applicationId: { type: integer }
                 providerState: { type: string, nullable: true }
@@ -786,7 +787,7 @@ components:
         no_data: { type: integer }
     HealthSummary:
       type: object
-      required: [name, counts, total]
+      required: [name, counts, total, status, health, downgraded]
       properties:
         name: { type: string }
         counts: { $ref: "#/components/schemas/Counts" }
@@ -821,6 +822,7 @@ components:
             name: { type: string }
             description: { type: string, nullable: true }
         - type: object
+          required: [applications, counts, total, status, health, downgraded]
           properties:
             applications: { type: array, items: { $ref: "#/components/schemas/HealthSummary" } }
             counts: { $ref: "#/components/schemas/Counts" }
@@ -874,11 +876,13 @@ components:
       allOf:
         - $ref: "#/components/schemas/Automation"
         - type: object
-          required: [id]
+          required: [id, method, headers, triggerStates, timeoutMs, enabled]
           properties:
             id: { type: integer }
+            combinationId: { type: integer }
     CombinationComponent:
       type: object
+      required: [id, name, application, state, stateChangedAt, muted, archived, alerting]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -893,23 +897,44 @@ components:
       allOf:
         - $ref: "#/components/schemas/CombinationBase"
         - type: object
-          required: [id, state]
+          required: [id, name, rule, durationSeconds, state, stateChangedAt]
           properties:
             id: { type: integer }
             state: { $ref: "#/components/schemas/CombinationState" }
+            stateChangedAt: { type: string, format: date-time }
             satisfiedSince: { type: string, format: date-time, nullable: true }
             archivedAt: { type: string, format: date-time, nullable: true }
             components: { type: array, items: { $ref: "#/components/schemas/CombinationComponent" } }
             alertingCount: { type: integer }
             hasArchivedComponent: { type: boolean }
-    CombinationDetail:
+    CombinationView:
+      description: Combinação com os componentes resolvidos (listagem e detalhe).
       allOf:
         - $ref: "#/components/schemas/Combination"
         - type: object
+          required: [components, alertingCount, hasArchivedComponent]
+    CombinationDetail:
+      allOf:
+        - $ref: "#/components/schemas/CombinationView"
+        - type: object
+          required: [automations, runs, audit]
           properties:
             automations: { type: array, items: { $ref: "#/components/schemas/AutomationView" } }
-            runs: { type: array, maxItems: 20, items: { type: object, additionalProperties: true } }
+            runs: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/AutomationRun" } }
             audit: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/AuditEntry" } }
+    AutomationRun:
+      type: object
+      required: [id, automationId, combinationId, triggerState, status, at]
+      properties:
+        id: { type: integer }
+        automationId: { type: integer }
+        combinationId: { type: integer }
+        triggerState: { $ref: "#/components/schemas/CombinationState" }
+        status: { type: string, enum: [success, failed, skipped] }
+        httpStatus: { type: integer, nullable: true }
+        durationMs: { type: integer, nullable: true }
+        error: { type: string, nullable: true }
+        at: { type: string, format: date-time }
     ReconcileOptions:
       type: object
       properties:

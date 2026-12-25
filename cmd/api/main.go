@@ -14,6 +14,8 @@ import (
 	"github.com/granados-lucas/global-alerts-api/internal/api"
 	"github.com/granados-lucas/global-alerts-api/internal/config"
 	"github.com/granados-lucas/global-alerts-api/internal/db"
+	"github.com/granados-lucas/global-alerts-api/internal/outbound"
+	"github.com/granados-lucas/global-alerts-api/internal/remediation"
 )
 
 func main() {
@@ -34,7 +36,9 @@ func main() {
 	}
 	defer pool.Close()
 
-	srv := &http.Server{Addr: cfg.Addr, Handler: api.New(pool, cfg, log).Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second}
+	a := api.New(pool, cfg, log)
+	a.OnIngested = remediation.Runner{Pool: pool, Exec: outbound.NewExecutor(cfg.AllowedHosts, os.Getenv), Log: log}.OnIngested
+	srv := &http.Server{Addr: cfg.Addr, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 15*time.Second)

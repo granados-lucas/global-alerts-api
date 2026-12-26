@@ -17,7 +17,7 @@ Reconstrução do projeto original (`granados-lucas/alert-state-machine`, TypeSc
 | 5, aceite | `simulator run` contra a API Go | **`OK: the main application matches the oracle`**, 0 divergências (32 aplicações, 200 monitores, 1500 eventos) |
 | 6 e 7 | Infra (Terraform) e web (Next.js) | em outros repositórios |
 
-Rodar o aceite: PostgreSQL de teste (`compose.test.yaml`), `cmd/migrate`, `cmd/api` com `REMEDIATION_ALLOWED_HOSTS=127.0.0.1:9100` e `DD_API_BASE_URL=http://127.0.0.1:9100`, e `node src/cli.mjs run` do `simulator/` deste repositório (cópia adaptada do original, sem prioridade) apontando para a API. A API também precisa de `SIMULATOR_REMEDIATION_TOKEN`, `WEBHOOK_SECRET`, `DD_API_KEY` e `DD_APP_KEY` com os mesmos valores do simulador (a remediação lê o token por `env:`; sem ele, os 96 disparos esperados chegam como 0).
+Rodar o aceite: PostgreSQL de teste (`compose.test.yaml`), `cmd/migrate`, `cmd/api` com `REMEDIATION_ALLOWED_HOSTS=127.0.0.1:9100` e `DD_API_BASE_URL=http://127.0.0.1:9100`, e `node src/cli.mjs run` do `simulator/` deste repositório (cópia adaptada do original, sem prioridade) apontando para a API. A API também precisa de `SIMULATOR_REMEDIATION_TOKEN`, `WEBHOOK_SECRET`, `DD_API_KEY` e `DD_APP_KEY` com os mesmos valores do simulador (a remediação lê o token por `env:`; sem ele, os disparos esperados chegam como 0).
 
 ## Executáveis
 

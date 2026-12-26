@@ -1,10 +1,8 @@
 // Package health calcula a saúde de uma aplicação ou jornada a partir dos seus alertas ativos.
 //
-// PESO = PRIORIDADE do alerta (P1 a P5; 1 é a mais alta). A escala é exponencial para que um P1 pese mais
-// que vários P5 juntos; alerta sem prioridade conta como P3. Dois resultados, ambos dos mesmos alertas:
-//   - Status (cor): pior estado, com REBAIXAMENTO por prioridade: "alert" só deixa vermelho se for P1 a P3;
-//     P4 e P5 em "alert" deixam âmbar (warn).
-//   - Health (índice, 0 a 100): média ponderada pelo peso; 100 = tudo saudável.
+// Todo alerta pesa igual. Dois resultados, ambos dos mesmos alertas:
+//   - Status (cor): o pior estado entre os alertas (alert > warn > no_data > ok).
+//   - Health (índice, 0 a 100): 100 menos o desconto médio por alerta; 100 = tudo saudável.
 package health
 
 import (
@@ -12,14 +10,6 @@ import (
 	"sort"
 
 	am "github.com/granados-lucas/global-alerts-api/internal/domain/alertmachine"
-)
-
-var priorityWeights = map[int]int{1: 16, 2: 8, 3: 4, 4: 2, 5: 1}
-
-const (
-	DefaultPriority = 3
-	// MaxRedPriority é a prioridade mais baixa (número mais alto) que ainda pode deixar um item vermelho.
-	MaxRedPriority = 3
 )
 
 // Gravidade para escolher o pior estado: um "alert" que conta vence tudo.
@@ -30,95 +20,47 @@ var stateFactor = map[am.State]float64{am.OK: 0, am.NoData: 0.25, am.Warn: 0.5, 
 
 type Counts map[am.State]int
 
-// Bucket agrupa alertas ativos por estado e prioridade (nil = sem prioridade).
-type Bucket struct {
-	State    am.State
-	Priority *int
-	N        int
-}
-
 type Summary struct {
 	Counts Counts
 	Total  int
-	// Status é a cor, já com o rebaixamento por prioridade. nil = sem alertas.
+	// Status é a cor (pior estado). nil = sem alertas.
 	Status *am.State
-	// Health é o índice ponderado (0 a 100). nil = sem alertas.
+	// Health é o índice (0 a 100). nil = sem alertas.
 	Health *int
-	// Downgraded conta alertas em "alert" que não deixam vermelho por serem de baixa prioridade (P4/P5).
-	Downgraded int
 }
 
 func EmptyCounts() Counts {
 	return Counts{am.OK: 0, am.Warn: 0, am.Alert: 0, am.NoData: 0}
 }
 
-func normalize(p *int) int {
-	if p != nil {
-		if _, ok := priorityWeights[*p]; ok {
-			return *p
-		}
-	}
-	return DefaultPriority
-}
-
-func WeightOf(p *int) int { return priorityWeights[normalize(p)] }
-
-// EffectiveState é o estado que conta para a cor: "alert" de prioridade baixa vira "warn".
-func EffectiveState(s am.State, p *int) am.State {
-	if s == am.Alert && normalize(p) > MaxRedPriority {
-		return am.Warn
-	}
-	return s
-}
-
-func Summarize(buckets []Bucket) Summary {
+func Summarize(counts Counts) Summary {
 	out := Summary{Counts: EmptyCounts()}
-	var weight, loss float64
-	for _, b := range buckets {
-		if b.N <= 0 {
+	var loss float64
+	for state, n := range counts {
+		if n <= 0 {
 			continue
 		}
-		out.Counts[b.State] += b.N
-		out.Total += b.N
-		eff := EffectiveState(b.State, b.Priority)
-		if eff != b.State {
-			out.Downgraded += b.N
+		out.Counts[state] += n
+		out.Total += n
+		if out.Status == nil || severity[state] > severity[*out.Status] {
+			st := state
+			out.Status = &st
 		}
-		if out.Status == nil || severity[eff] > severity[*out.Status] {
-			e := eff
-			out.Status = &e
-		}
-		w := float64(WeightOf(b.Priority))
-		weight += w * float64(b.N)
-		loss += w * stateFactor[b.State] * float64(b.N)
+		loss += stateFactor[state] * float64(n)
 	}
 	if out.Total > 0 {
-		h := int(math.Round(100 * (1 - loss/weight)))
+		h := int(math.Round(100 * (1 - loss/float64(out.Total))))
 		out.Health = &h
 	}
 	return out
 }
 
-// Merge une listas de grupos (ex.: as aplicações de uma jornada) somando os iguais, na ordem da primeira aparição.
-func Merge(lists ...[]Bucket) []Bucket {
-	type key struct {
-		state am.State
-		prio  int // 0 = sem prioridade
-	}
-	index := map[key]int{}
-	var merged []Bucket
+// Merge soma contagens (ex.: as aplicações de uma jornada).
+func Merge(lists ...Counts) Counts {
+	merged := EmptyCounts()
 	for _, list := range lists {
-		for _, b := range list {
-			k := key{state: b.State}
-			if b.Priority != nil {
-				k.prio = *b.Priority
-			}
-			if i, ok := index[k]; ok {
-				merged[i].N += b.N
-				continue
-			}
-			index[k] = len(merged)
-			merged = append(merged, b)
+		for state, n := range list {
+			merged[state] += n
 		}
 	}
 	return merged

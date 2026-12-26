@@ -8,19 +8,6 @@ import (
 	"time"
 )
 
-func TestParsePrioridadeOpcional(t *testing.T) {
-	for in, want := range map[string]int{"P2": 2, "p5": 5, "3": 3, " 1 ": 1} {
-		if got := ParsePriority(in); got == nil || *got != want {
-			t.Errorf("ParsePriority(%q) = %v, want %d", in, got, want)
-		}
-	}
-	for _, in := range []string{"", "P6", "0", "alta", "null"} {
-		if got := ParsePriority(in); got != nil {
-			t.Errorf("ParsePriority(%q) = %d, want nil (a prioridade é opcional)", in, *got)
-		}
-	}
-}
-
 func TestParseTime(t *testing.T) {
 	want := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	for _, in := range []string{"1767268800000", "2026-01-01T12:00:00Z", "2026-01-01T12:00:00+0000", "2026-01-01T12:00:00.000+00:00"} {

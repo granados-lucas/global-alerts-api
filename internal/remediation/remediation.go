@@ -32,7 +32,6 @@ type alertCtx struct {
 	id          int64
 	name        string
 	application string
-	priority    *int
 	tags        []string
 	link        *string
 }
@@ -95,21 +94,12 @@ func (r Runner) triggered(ctx context.Context, alertID int64, state string) ([]r
 
 func (r Runner) alert(ctx context.Context, id int64) (alertCtx, error) {
 	a := alertCtx{id: id}
-	var priority *int16
-	err := r.Pool.QueryRow(ctx, `SELECT a.name, p.name, a.priority, a.tags, a.link
-		FROM alerts a JOIN applications p ON p.id = a.application_id WHERE a.id = $1`, id).Scan(&a.name, &a.application, &priority, &a.tags, &a.link)
-	if priority != nil {
-		p := int(*priority)
-		a.priority = &p
-	}
+	err := r.Pool.QueryRow(ctx, `SELECT a.name, p.name, a.tags, a.link
+		FROM alerts a JOIN applications p ON p.id = a.application_id WHERE a.id = $1`, id).Scan(&a.name, &a.application, &a.tags, &a.link)
 	return a, err
 }
 
 func (a alertCtx) spec(from, to string) outbound.Spec {
-	var priority any
-	if a.priority != nil {
-		priority = *a.priority
-	}
 	var link any
 	if a.link != nil {
 		link = *a.link
@@ -121,13 +111,13 @@ func (a alertCtx) spec(from, to string) outbound.Spec {
 	return outbound.Spec{
 		Vars: map[string]any{
 			"alert.id": a.id, "alert.name": a.name, "alert.application": a.application, "alert.state": to,
-			"alert.previous_state": from, "alert.priority": priority, "alert.link": link, "alert.tags": strings.Join(tags, ","),
+			"alert.previous_state": from, "alert.link": link, "alert.tags": strings.Join(tags, ","),
 		},
 		Payload: map[string]any{
 			"source": "global-alerts",
 			"alert": map[string]any{
 				"id": a.id, "name": a.name, "application": a.application, "state": to, "previous_state": from,
-				"priority": priority, "tags": tags, "link": link,
+				"tags": tags, "link": link,
 			},
 			"firedAt": time.Now().UTC().Format(time.RFC3339Nano),
 		},

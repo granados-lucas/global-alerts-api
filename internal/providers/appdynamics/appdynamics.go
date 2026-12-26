@@ -59,13 +59,13 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	if err != nil {
 		return p.NormalizedEvent{}, err
 	}
-	var t [5]string // health_rule, policy, event_time, priority (Text) e link (String)
-	for i, field := range []string{"health_rule", "policy", "event_time", "priority"} {
+	var t [4]string // health_rule, policy, event_time (Text) e link (String)
+	for i, field := range []string{"health_rule", "policy", "event_time"} {
 		if t[i], _, err = b.Text(field); err != nil {
 			return p.NormalizedEvent{}, err
 		}
 	}
-	if t[4], err = b.String("link"); err != nil {
+	if t[3], err = b.String("link"); err != nil {
 		return p.NormalizedEvent{}, err
 	}
 	application := clean(appRaw)
@@ -91,7 +91,7 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	}
 	return p.NormalizedEvent{
 		Provider: p.AppDynamics, ExternalEventID: eventID, ExternalAlertID: application + "/" + rule, AlertName: rule,
-		Application: application, Event: event, OccurredAt: at, Priority: p.ParsePriority(clean(t[3])),
-		Tags: tags, Link: p.SafeHTTPURL(clean(t[4])), Raw: raw,
+		Application: application, Event: event, OccurredAt: at,
+		Tags: tags, Link: p.SafeHTTPURL(clean(t[3])), Raw: raw,
 	}, nil
 }

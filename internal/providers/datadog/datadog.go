@@ -32,8 +32,8 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	if err != nil || name == "" {
 		return p.NormalizedEvent{}, fmt.Errorf("%w: monitor_name é obrigatório", p.ErrPayload)
 	}
-	var s [5]string // transition, alert_type, priority, tags, link
-	for i, field := range []string{"transition", "alert_type", "priority", "tags", "link"} {
+	var s [4]string // transition, alert_type, tags, link
+	for i, field := range []string{"transition", "alert_type", "tags", "link"} {
 		if s[i], err = b.String(field); err != nil {
 			return p.NormalizedEvent{}, err
 		}
@@ -43,7 +43,7 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 		return p.NormalizedEvent{}, err
 	}
 	tags := []string{}
-	for _, tag := range strings.Split(s[3], ",") {
+	for _, tag := range strings.Split(s[2], ",") {
 		if tag = strings.TrimSpace(tag); tag != "" {
 			tags = append(tags, tag)
 		}
@@ -55,6 +55,6 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	return p.NormalizedEvent{
 		Provider: p.Datadog, ExternalEventID: eventID, ExternalAlertID: monitorID, AlertName: name,
 		Application: p.ApplicationFromTags(tags), Event: mapTransition(s[0], s[1]), OccurredAt: at,
-		Priority: p.ParsePriority(s[2]), Tags: tags, Link: p.SafeHTTPURL(s[4]), Raw: raw,
+		Tags: tags, Link: p.SafeHTTPURL(s[3]), Raw: raw,
 	}, nil
 }

@@ -43,7 +43,6 @@ type Component struct {
 	Name           string    `json:"name"`
 	Application    string    `json:"application"`
 	State          string    `json:"state"`
-	Priority       *int      `json:"priority"`
 	StateChangedAt time.Time `json:"stateChangedAt"`
 	Muted          bool      `json:"muted"`
 	Archived       bool      `json:"archived"`

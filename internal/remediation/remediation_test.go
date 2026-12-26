@@ -65,7 +65,7 @@ func TestRemediacaoDisparaSoNoEstadoDeGatilhoERegistraExecucaoEAuditoria(t *test
 		t.Fatalf("chamadas: %d (só a transição para alert dispara)", len(bodies))
 	}
 	alert := bodies[0]["alert"].(map[string]any)
-	if bodies[0]["source"] != "global-alerts" || alert["state"] != "alert" || alert["previous_state"] != "ok" || alert["application"] != "checkout" || alert["priority"] != nil {
+	if bodies[0]["source"] != "global-alerts" || alert["state"] != "alert" || alert["previous_state"] != "ok" || alert["application"] != "checkout" {
 		t.Fatalf("payload: %v", bodies[0])
 	}
 	var status string

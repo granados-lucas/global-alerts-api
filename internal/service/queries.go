@@ -15,23 +15,13 @@ import (
 
 type Queries struct{ Pool *pgxpool.Pool }
 
-// BucketJSON é o grupo (estado, prioridade) do mapa; a prioridade é opcional.
-type BucketJSON struct {
-	State    am.State `json:"state"`
-	Priority *int     `json:"priority"`
-	N        int      `json:"n"`
-}
-
-// MapApplication traz a cor (pior estado com rebaixamento por prioridade) e o índice ponderado; os grupos permitem somar aplicações em jornadas.
+// MapApplication traz a cor (pior estado) e o índice de saúde.
 type MapApplication struct {
-	Name       string        `json:"name"`
-	Counts     health.Counts `json:"counts"`
-	Total      int           `json:"total"`
-	Status     *am.State     `json:"status"`
-	Health     *int          `json:"health"`
-	Downgraded int           `json:"downgraded"`
-	Buckets    []BucketJSON  `json:"buckets"`
-	buckets    []health.Bucket
+	Name   string        `json:"name"`
+	Counts health.Counts `json:"counts"`
+	Total  int           `json:"total"`
+	Status *am.State     `json:"status"`
+	Health *int          `json:"health"`
 }
 
 type MapJourney struct {
@@ -43,7 +33,6 @@ type MapJourney struct {
 	Total        int              `json:"total"`
 	Status       *am.State        `json:"status"`
 	Health       *int             `json:"health"`
-	Downgraded   int              `json:"downgraded"`
 }
 
 type healthKey interface {
@@ -82,29 +71,28 @@ func worstFirst[T healthKey](list []T) {
 
 // ApplicationMap: aplicações com contagens por estado, cor e índice de saúde, pior primeiro.
 func (q Queries) ApplicationMap(ctx context.Context) ([]MapApplication, error) {
-	rows, err := q.Pool.Query(ctx, `SELECT a.name, al.state::text, al.priority, count(al.id)
+	rows, err := q.Pool.Query(ctx, `SELECT a.name, al.state::text, count(al.id)
 		FROM applications a LEFT JOIN alerts al ON al.application_id = a.id AND al.archived_at IS NULL
-		GROUP BY a.name, al.state, al.priority`)
+		GROUP BY a.name, al.state`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	byName := map[string][]health.Bucket{}
+	byName := map[string]health.Counts{}
 	var order []string
 	for rows.Next() {
 		var name string
 		var state *string
-		var priority *int
 		var n int
-		if err := rows.Scan(&name, &state, &priority, &n); err != nil {
+		if err := rows.Scan(&name, &state, &n); err != nil {
 			return nil, err
 		}
 		if _, seen := byName[name]; !seen {
-			byName[name] = []health.Bucket{}
+			byName[name] = health.EmptyCounts()
 			order = append(order, name)
 		}
 		if state != nil {
-			byName[name] = append(byName[name], health.Bucket{State: am.State(*state), Priority: priority, N: n})
+			byName[name][am.State(*state)] += n
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -118,13 +106,9 @@ func (q Queries) ApplicationMap(ctx context.Context) ([]MapApplication, error) {
 	return list, nil
 }
 
-func newMapApplication(name string, buckets []health.Bucket) MapApplication {
-	s := health.Summarize(buckets)
-	out := MapApplication{Name: name, Counts: s.Counts, Total: s.Total, Status: s.Status, Health: s.Health, Downgraded: s.Downgraded, buckets: buckets, Buckets: []BucketJSON{}}
-	for _, b := range buckets {
-		out.Buckets = append(out.Buckets, BucketJSON{State: b.State, Priority: b.Priority, N: b.N})
-	}
-	return out
+func newMapApplication(name string, counts health.Counts) MapApplication {
+	s := health.Summarize(counts)
+	return MapApplication{Name: name, Counts: s.Counts, Total: s.Total, Status: s.Status, Health: s.Health}
 }
 
 type JourneyMapResult struct {
@@ -177,7 +161,7 @@ func (q Queries) JourneyMap(ctx context.Context) (JourneyMapResult, error) {
 			return out, err
 		}
 		members := []MapApplication{}
-		var lists [][]health.Bucket
+		var lists []health.Counts
 		for _, n := range links[j.ID] {
 			if a, ok := byName[n]; ok {
 				members = append(members, a)
@@ -185,10 +169,10 @@ func (q Queries) JourneyMap(ctx context.Context) (JourneyMapResult, error) {
 		}
 		worstFirst(members)
 		for _, m := range members {
-			lists = append(lists, m.buckets)
+			lists = append(lists, m.Counts)
 		}
 		s := health.Summarize(health.Merge(lists...))
-		j.Applications, j.Counts, j.Total, j.Status, j.Health, j.Downgraded = members, s.Counts, s.Total, s.Status, s.Health, s.Downgraded
+		j.Applications, j.Counts, j.Total, j.Status, j.Health = members, s.Counts, s.Total, s.Status, s.Health
 		out.Journeys = append(out.Journeys, j)
 	}
 	if err := jrows.Err(); err != nil {
@@ -235,7 +219,7 @@ func (q Queries) JourneyDetail(ctx context.Context, id int64) (*JourneyDetail, e
 	return nil, nil
 }
 
-const listColumns = `a.id, a.name, a.state::text, a.priority, ap.name, a.provider, a.external_id, a.state_changed_at, a.archived_at, a.muted_until`
+const listColumns = `a.id, a.name, a.state::text, ap.name, a.provider, a.external_id, a.state_changed_at, a.archived_at, a.muted_until`
 
 func (q Queries) listItems(ctx context.Context, tail string, args ...any) ([]ListItem, error) {
 	rows, err := q.Pool.Query(ctx, `SELECT `+listColumns+alertFrom+` `+tail, args...)
@@ -246,7 +230,7 @@ func (q Queries) listItems(ctx context.Context, tail string, args ...any) ([]Lis
 	items := []ListItem{}
 	for rows.Next() {
 		var i ListItem
-		if err := rows.Scan(&i.ID, &i.Name, &i.State, &i.Priority, &i.Application, &i.Provider, &i.ExternalID, &i.StateChangedAt, &i.ArchivedAt, &i.MutedUntil); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.State, &i.Application, &i.Provider, &i.ExternalID, &i.StateChangedAt, &i.ArchivedAt, &i.MutedUntil); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

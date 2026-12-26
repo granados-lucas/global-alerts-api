@@ -20,7 +20,7 @@ func (s Service) withComponents(ctx context.Context, rows []Combination, now tim
 	for i, r := range rows {
 		ids[i] = r.ID
 	}
-	cr, err := s.Pool.Query(ctx, `SELECT ca.combination_id, a.id, a.name, ap.name, a.state::text, a.priority, a.state_changed_at, a.muted_until, a.archived_at
+	cr, err := s.Pool.Query(ctx, `SELECT ca.combination_id, a.id, a.name, ap.name, a.state::text, a.state_changed_at, a.muted_until, a.archived_at
 		FROM combination_alerts ca JOIN alerts a ON a.id = ca.alert_id JOIN applications ap ON ap.id = a.application_id
 		WHERE ca.combination_id = ANY($1) ORDER BY a.id`, ids)
 	if err != nil {
@@ -31,14 +31,9 @@ func (s Service) withComponents(ctx context.Context, rows []Combination, now tim
 	for cr.Next() {
 		var cid int64
 		var c Component
-		var priority *int16
 		var mutedUntil, archivedAt *time.Time
-		if err := cr.Scan(&cid, &c.ID, &c.Name, &c.Application, &c.State, &priority, &c.StateChangedAt, &mutedUntil, &archivedAt); err != nil {
+		if err := cr.Scan(&cid, &c.ID, &c.Name, &c.Application, &c.State, &c.StateChangedAt, &mutedUntil, &archivedAt); err != nil {
 			return nil, err
-		}
-		if priority != nil {
-			p := int(*priority)
-			c.Priority = &p
 		}
 		c.Muted = mutedUntil != nil && mutedUntil.After(now)
 		c.Archived = archivedAt != nil

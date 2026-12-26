@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	am "github.com/granados-lucas/global-alerts-api/internal/domain/alertmachine"
@@ -134,16 +133,9 @@ func (c Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	} else if t := p.ParseTime(env.Timestamp); t != nil {
 		at = *t
 	}
-	var priority *int
-	for _, tok := range tokens {
-		if strings.HasPrefix(strings.ToLower(tok), "priority:") {
-			priority = p.ParsePriority(tok[9:])
-			break
-		}
-	}
 	return p.NormalizedEvent{
 		Provider: p.CloudWatch, ExternalEventID: env.MessageID, ExternalAlertID: a.AlarmArn, AlertName: a.AlarmName,
-		Application: p.ApplicationFromTags(tokens), Event: event, OccurredAt: at, Priority: priority,
+		Application: p.ApplicationFromTags(tokens), Event: event, OccurredAt: at,
 		Tags: tokens, Link: p.SafeHTTPURL(consoleLink(a.AlarmArn, a.AlarmName)), Raw: raw,
 	}, nil
 }

@@ -50,7 +50,7 @@ func TestReconciliacaoCorrigeCriaMantemEReportaAusentes(t *testing.T) {
 	  {"id":100,"name":"A","overall_state":"OK","tags":["service:checkout"]},
 	  {"id":200,"name":"B","overall_state":"Alert","tags":["service:checkout"]},
 	  {"id":300,"name":"C","overall_state":"Skipped","tags":["service:checkout"]},
-	  {"id":500,"name":"Novo","overall_state":"Warn","tags":["service:pagamentos"],"priority":2}
+	  {"id":500,"name":"Novo","overall_state":"Warn","tags":["service:pagamentos"]}
 	]`
 
 	// Prévia: relata sem alterar nada.

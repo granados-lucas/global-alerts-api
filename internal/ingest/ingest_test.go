@@ -58,14 +58,6 @@ func TestPrimeiroEventoCriaAplicacaoEAlertaEAplicaATransicao(t *testing.T) {
 	}
 }
 
-func TestPrioridadeAusenteFicaNula(t *testing.T) {
-	pool := dbtest.New(t)
-	mustIngest(t, pool, event("e1", am.Recovered, t0))
-	if n := count(t, pool, "SELECT count(*) FROM alerts WHERE priority IS NULL"); n != 1 {
-		t.Fatal("priority deveria ser NULL quando a fonte não informa")
-	}
-}
-
 func TestRepeticaoMesmoEstadoEDuplicataEEventoAntigo(t *testing.T) {
 	pool := dbtest.New(t)
 	mustIngest(t, pool, event("e1", am.Triggered, t0))

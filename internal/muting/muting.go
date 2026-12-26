@@ -80,7 +80,6 @@ type alertInfo struct {
 	Name          string
 	Provider      string
 	ExternalID    string
-	Priority      *int
 	Tags          []string
 	Link          *string
 	ArchivedAt    *time.Time
@@ -91,16 +90,11 @@ type alertInfo struct {
 
 func loadAlert(ctx context.Context, pool *pgxpool.Pool, id int64) (alertInfo, error) {
 	var a alertInfo
-	var priority *int16
-	err := pool.QueryRow(ctx, `SELECT a.id, a.name, a.provider, a.external_id, a.priority, a.tags, a.link, a.archived_at, a.muted_scope, ap.name, a.application_id
+	err := pool.QueryRow(ctx, `SELECT a.id, a.name, a.provider, a.external_id, a.tags, a.link, a.archived_at, a.muted_scope, ap.name, a.application_id
 		FROM alerts a JOIN applications ap ON ap.id = a.application_id WHERE a.id = $1`, id).
-		Scan(&a.ID, &a.Name, &a.Provider, &a.ExternalID, &priority, &a.Tags, &a.Link, &a.ArchivedAt, &a.MutedScope, &a.Application, &a.ApplicationID)
+		Scan(&a.ID, &a.Name, &a.Provider, &a.ExternalID, &a.Tags, &a.Link, &a.ArchivedAt, &a.MutedScope, &a.Application, &a.ApplicationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, apperr.NotFoundf("alert not found")
-	}
-	if priority != nil {
-		p := int(*priority)
-		a.Priority = &p
 	}
 	if a.Tags == nil {
 		a.Tags = []string{}
@@ -275,7 +269,7 @@ func syncState(ctx context.Context, pool *pgxpool.Pool, a alertInfo, snap provid
 	raw := `{"source":"sync-after-` + action + `","state":` + quote(snap.RawState) + `}`
 	res, err := ingest.Ingest(ctx, pool, providers.NormalizedEvent{
 		Provider: a.Provider, ExternalEventID: "sync:" + action + ":" + a.ExternalID + ":" + itoa(now.UnixMilli()), ExternalAlertID: a.ExternalID,
-		AlertName: a.Name, Application: a.Application, Event: snap.Event, OccurredAt: now, Priority: a.Priority, Tags: a.Tags, Link: a.Link, Raw: []byte(raw),
+		AlertName: a.Name, Application: a.Application, Event: snap.Event, OccurredAt: now, Tags: a.Tags, Link: a.Link, Raw: []byte(raw),
 	}, "")
 	if err != nil || res.Status != ingest.Processed {
 		return nil, err

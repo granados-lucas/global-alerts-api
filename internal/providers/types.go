@@ -20,7 +20,6 @@ type NormalizedEvent struct {
 	// Event vazio = o provedor informou algo sem efeito na máquina (ex.: renotificação desconhecida).
 	Event      am.Event
 	OccurredAt time.Time
-	Priority   *int // opcional: nil conta como P3 na saúde
 	Tags       []string
 	Link       *string
 	Raw        json.RawMessage
@@ -73,7 +72,6 @@ type ProviderMonitor struct {
 	RawState    string
 	Event       am.Event // vazio = manter o estado atual
 	Tags        []string
-	Priority    *int
 }
 
 // RateLimitInfo vem dos cabeçalhos de limite de uso (Datadog: X-RateLimit-*). Nil = ausente.

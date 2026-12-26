@@ -469,7 +469,7 @@ func (s Service) processPage(ctx context.Context, runID int64, o Options, monito
 			}
 			res, err := ingest.Ingest(ctx, s.Pool, providers.NormalizedEvent{
 				Provider: o.Provider, ExternalEventID: "reconcile:" + itoa(runID) + ":" + m.ExternalID, ExternalAlertID: m.ExternalID, AlertName: m.Name,
-				Application: m.Application, Event: m.Event, OccurredAt: fetchedAt, Priority: m.Priority, Tags: m.Tags, Link: link,
+				Application: m.Application, Event: m.Event, OccurredAt: fetchedAt, Tags: m.Tags, Link: link,
 				Raw: json.RawMessage(`{"source":"reconciliation","runId":` + itoa(runID) + `,"state":` + quote(m.RawState) + `}`),
 			}, actor)
 			if err != nil {

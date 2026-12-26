@@ -12,7 +12,6 @@ type ListItem struct {
 	ID             int64      `json:"id"`
 	Name           string     `json:"name"`
 	State          string     `json:"state"`
-	Priority       *int       `json:"priority"`
 	Application    string     `json:"application"`
 	Provider       string     `json:"provider"`
 	ExternalID     string     `json:"externalId"`
@@ -38,14 +37,14 @@ type AlertRow struct {
 	UpdatedAt       time.Time  `json:"updatedAt"`
 }
 
-const alertColumns = `a.id, a.name, a.state::text, a.priority, ap.name, a.provider, a.external_id, a.state_changed_at, a.archived_at, a.muted_until,
+const alertColumns = `a.id, a.name, a.state::text, ap.name, a.provider, a.external_id, a.state_changed_at, a.archived_at, a.muted_until,
 	a.application_id, a.provider_state, a.provider_state_at, a.muted_scope, a.mute_reason, a.muted_by, a.muted_at, a.tags, a.link, a.last_event_at, a.created_at, a.updated_at`
 
 const alertFrom = ` FROM alerts a JOIN applications ap ON ap.id = a.application_id`
 
 func scanAlert(row pgx.Row) (AlertRow, error) {
 	var r AlertRow
-	err := row.Scan(&r.ID, &r.Name, &r.State, &r.Priority, &r.Application, &r.Provider, &r.ExternalID, &r.StateChangedAt, &r.ArchivedAt, &r.MutedUntil,
+	err := row.Scan(&r.ID, &r.Name, &r.State, &r.Application, &r.Provider, &r.ExternalID, &r.StateChangedAt, &r.ArchivedAt, &r.MutedUntil,
 		&r.ApplicationID, &r.ProviderState, &r.ProviderStateAt, &r.MutedScope, &r.MuteReason, &r.MutedBy, &r.MutedAt, &r.Tags, &r.Link, &r.LastEventAt, &r.CreatedAt, &r.UpdatedAt)
 	if r.Tags == nil {
 		r.Tags = []string{}

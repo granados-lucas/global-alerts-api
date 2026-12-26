@@ -75,7 +75,7 @@ func TestListMonitorsAplicaEquivalenciaELimiteDeUso(t *testing.T) {
 			t.Errorf("query: %s", r.URL.RawQuery)
 		}
 		w.Header().Set("X-RateLimit-Remaining", "9")
-		_, _ = w.Write([]byte(`[{"id":123,"name":"API: erro","overall_state":"Warn","tags":["service:checkout"],"priority":2},{"id":"456","overall_state":"Skipped","tags":[],"priority":9}]`))
+		_, _ = w.Write([]byte(`[{"id":123,"name":"API: erro","overall_state":"Warn","tags":["service:checkout"]},{"id":"456","overall_state":"Skipped","tags":[]}]`))
 	}))
 	defer srv.Close()
 	s := Source{APIConfig{BaseURL: srv.URL, APIKey: "k", AppKey: "a"}}
@@ -84,10 +84,10 @@ func TestListMonitorsAplicaEquivalenciaELimiteDeUso(t *testing.T) {
 		t.Fatalf("%+v %+v %v", monitors, rl, err)
 	}
 	m0, m1 := monitors[0], monitors[1]
-	if m0.ExternalID != "123" || m0.Application != "checkout" || m0.Event != am.Warned || *m0.Priority != 2 {
+	if m0.ExternalID != "123" || m0.Application != "checkout" || m0.Event != am.Warned {
 		t.Fatalf("m0: %+v", m0)
 	}
-	if m1.ExternalID != "456" || m1.Name != "monitor 456" || m1.Event != "" || m1.Priority != nil {
+	if m1.ExternalID != "456" || m1.Name != "monitor 456" || m1.Event != "" {
 		t.Fatalf("m1: %+v", m1)
 	}
 	_, rl, err = s.ListMonitors(context.Background(), 1, 2, nil)

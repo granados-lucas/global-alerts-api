@@ -142,7 +142,6 @@ type monitorJSON struct {
 	Name         string      `json:"name"`
 	OverallState *string     `json:"overall_state"`
 	Tags         []string    `json:"tags"`
-	Priority     *int        `json:"priority"`
 }
 
 func (s Source) ListMonitors(ctx context.Context, page, pageSize int, tags []string) ([]p.ProviderMonitor, p.RateLimitInfo, error) {
@@ -184,9 +183,6 @@ func (s Source) ListMonitors(ctx context.Context, page, pageSize int, tags []str
 		}
 		if m.OverallState != nil {
 			pm.RawState, pm.Event = *m.OverallState, EventFromOverallState(*m.OverallState)
-		}
-		if m.Priority != nil && *m.Priority >= 1 && *m.Priority <= 5 {
-			pm.Priority = m.Priority
 		}
 		out = append(out, pm)
 	}

@@ -98,9 +98,9 @@ func apply(ctx context.Context, tx pgx.Tx, ev providers.NormalizedEvent, actor s
 		tags = []string{}
 	}
 	var createdID int64
-	err = tx.QueryRow(ctx, `INSERT INTO alerts (application_id, provider, external_id, name, priority, tags, link)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (provider, external_id) DO NOTHING RETURNING id`,
-		applicationID, ev.Provider, ev.ExternalAlertID, ev.AlertName, ev.Priority, tags, ev.Link).Scan(&createdID)
+	err = tx.QueryRow(ctx, `INSERT INTO alerts (application_id, provider, external_id, name, tags, link)
+		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (provider, external_id) DO NOTHING RETURNING id`,
+		applicationID, ev.Provider, ev.ExternalAlertID, ev.AlertName, tags, ev.Link).Scan(&createdID)
 	created := err == nil
 	if err != nil && err != pgx.ErrNoRows {
 		return Result{}, err
@@ -151,8 +151,8 @@ func apply(ctx context.Context, tx pgx.Tx, ev providers.NormalizedEvent, actor s
 			stateChangedAt = time.Now()
 		}
 		if _, err := tx.Exec(ctx, `UPDATE alerts SET state = $2::alert_state, state_changed_at = $3, last_event_at = $4, application_id = $5,
-			name = $6, priority = $7, tags = $8, link = $9, updated_at = now() WHERE id = $1`,
-			a.id, string(to), stateChangedAt, ev.OccurredAt, applicationID, ev.AlertName, ev.Priority, tags, ev.Link); err != nil {
+			name = $6, tags = $7, link = $8, updated_at = now() WHERE id = $1`,
+			a.id, string(to), stateChangedAt, ev.OccurredAt, applicationID, ev.AlertName, tags, ev.Link); err != nil {
 			return Result{}, err
 		}
 		if a.applicationID != applicationID {

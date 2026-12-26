@@ -134,40 +134,11 @@ func TestWebhookAutenticacaoEFluxo(t *testing.T) {
 	}
 }
 
-func TestPrioridadeEOpcionalNaCriacaoEPeloWebhook(t *testing.T) {
-	e := setup(t)
-	// Sem prioridade na criação.
-	r := e.do("POST", "/api/alerts", `{"provider":"datadog","externalId":"a-1","name":"Sem prioridade","application":"billing"}`)
-	if r.Status != 201 || r.json(t)["priority"] != nil {
-		t.Fatalf("%d %s", r.Status, r.Body)
-	}
-	// Com prioridade explícita nula e com valor.
-	if r := e.do("POST", "/api/alerts", `{"externalId":"a-2","name":"Nula","application":"billing","priority":null}`); r.Status != 201 {
-		t.Fatalf("%d %s", r.Status, r.Body)
-	}
-	if r := e.do("POST", "/api/alerts", `{"externalId":"a-3","name":"Com","application":"billing","priority":2}`); r.Status != 201 || r.json(t)["priority"] != float64(2) {
-		t.Fatalf("%d %s", r.Status, r.Body)
-	}
-	// Valor inválido continua recusado.
-	if r := e.do("POST", "/api/alerts", `{"externalId":"a-4","name":"Ruim","application":"billing","priority":9}`); r.Status != 400 {
-		t.Fatalf("priority 9: %d", r.Status)
-	}
-	// Pelo webhook, sem prioridade.
-	if got := e.hook("datadog", "w1", "w-1", "Triggered", "").json(t); got["status"] != "applied" {
-		t.Fatalf("%v", got)
-	}
-	// Limpar a prioridade por PATCH com null.
-	id := int(e.do("GET", "/api/alerts?search=Com", "").json(t)["items"].([]any)[0].(map[string]any)["id"].(float64))
-	if r := e.do("PATCH", "/api/alerts/"+itoa(id), `{"priority":null}`); r.Status != 200 || r.json(t)["priority"] != nil {
-		t.Fatalf("%d %s", r.Status, r.Body)
-	}
-}
-
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestAlertasCriarDuplicarAtualizarArquivarELer(t *testing.T) {
 	e := setup(t)
-	create := `{"provider":"datadog","externalId":"mon-1","name":"Latência","application":"checkout","priority":2,"tags":["env:prod"],"link":"https://app.datadoghq.com/monitors/1",
+	create := `{"provider":"datadog","externalId":"mon-1","name":"Latência","application":"checkout","tags":["env:prod"],"link":"https://app.datadoghq.com/monitors/1",
 		"remediations":[{"name":"fix","mode":"webhook","url":"http://simulator:9100/remediate/hook"}]}`
 	r := e.do("POST", "/api/alerts", create, "x-forwarded-email", "ana@empresa.com")
 	if r.Status != 201 {
@@ -234,9 +205,9 @@ func TestRemediacaoValidaECorrigeParcialmente(t *testing.T) {
 
 func TestJornadasAplicacoesESaude(t *testing.T) {
 	e := setup(t)
-	// checkout (P1 em alert) e billing (P5 em alert, rebaixado a warn); ledger saudável.
-	e.do("POST", "/api/webhooks", `{"event_id":"g1","monitor_id":"c-1","monitor_name":"Checkout","state":"alert","application":"checkout","priority":"P1"}`, "X-Webhook-Secret", secret)
-	e.do("POST", "/api/webhooks", `{"event_id":"g2","monitor_id":"b-1","monitor_name":"Billing","state":"alert","application":"billing","priority":"P5"}`, "X-Webhook-Secret", secret)
+	// checkout em alert, billing em warn; ledger saudável.
+	e.do("POST", "/api/webhooks", `{"event_id":"g1","monitor_id":"c-1","monitor_name":"Checkout","state":"alert","application":"checkout"}`, "X-Webhook-Secret", secret)
+	e.do("POST", "/api/webhooks", `{"event_id":"g2","monitor_id":"b-1","monitor_name":"Billing","state":"warn","application":"billing"}`, "X-Webhook-Secret", secret)
 	e.do("POST", "/api/webhooks", `{"event_id":"g3","monitor_id":"l-1","monitor_name":"Ledger","state":"ok","application":"ledger"}`, "X-Webhook-Secret", secret)
 
 	apps := e.do("GET", "/api/applications", "").json(t)["applications"].([]any)
@@ -248,7 +219,7 @@ func TestJornadasAplicacoesESaude(t *testing.T) {
 		m := a.(map[string]any)
 		byName[m["name"].(string)] = m
 	}
-	if byName["billing"]["status"] != "warn" || byName["billing"]["downgraded"] != float64(1) || byName["ledger"]["health"] != float64(100) {
+	if byName["billing"]["status"] != "warn" || byName["ledger"]["health"] != float64(100) {
 		t.Fatalf("saúde: %v", byName)
 	}
 

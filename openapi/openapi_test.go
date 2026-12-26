@@ -56,19 +56,14 @@ func TestContratoValidoETemTodasAsOperacoes(t *testing.T) {
 	}
 }
 
-func TestPrioridadeEOpcionalNaCriacaoENaAtualizacao(t *testing.T) {
+func TestPrioridadeNaoExisteMais(t *testing.T) {
 	doc := load(t)
-	create := doc.Components.Schemas["CreateAlert"].Value
-	for _, name := range create.Required {
-		if name == "priority" {
-			t.Fatal("priority não pode ser obrigatória na criação")
+	if doc.Components.Schemas["Priority"] != nil {
+		t.Fatal("o esquema Priority foi removido")
+	}
+	for _, name := range []string{"CreateAlert", "UpdateAlert", "AlertListItem", "CombinationComponent"} {
+		if doc.Components.Schemas[name].Value.Properties["priority"] != nil {
+			t.Fatalf("%s não deveria ter priority", name)
 		}
-	}
-	if create.Properties["priority"] == nil {
-		t.Fatal("priority deveria existir")
-	}
-	prio := doc.Components.Schemas["Priority"].Value
-	if !prio.Nullable || prio.Min == nil || *prio.Min != 1 || prio.Max == nil || *prio.Max != 5 {
-		t.Fatalf("Priority deveria ser inteiro 1 a 5 e nulável: %+v", prio)
 	}
 }

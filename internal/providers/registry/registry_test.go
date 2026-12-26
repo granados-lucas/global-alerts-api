@@ -47,15 +47,15 @@ func TestTodasAsFontesTemAdaptador(t *testing.T) {
 
 func TestDatadog(t *testing.T) {
 	ev := parse(t, providers.Datadog, `{"source":"datadog","event_id":"abc","monitor_id":12345,"monitor_name":"API: erro",
-		"transition":"Triggered","alert_type":"error","priority":"P2","tags":"env:prod, service:checkout","last_updated":"1767268800000","link":"https://app.datadoghq.com/monitors/12345"}`)
-	if ev.ExternalAlertID != "12345" || ev.Application != "checkout" || ev.Event != am.Triggered || ev.Priority == nil || *ev.Priority != 2 {
+		"transition":"Triggered","alert_type":"error","tags":"env:prod, service:checkout","last_updated":"1767268800000","link":"https://app.datadoghq.com/monitors/12345"}`)
+	if ev.ExternalAlertID != "12345" || ev.Application != "checkout" || ev.Event != am.Triggered {
 		t.Fatalf("%+v", ev)
 	}
 	if !ev.OccurredAt.Equal(time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)) || ev.Link == nil || len(ev.Tags) != 2 {
 		t.Fatalf("%+v", ev)
 	}
 	// Prioridade ausente continua válida.
-	if ev := parse(t, providers.Datadog, `{"event_id":"1","monitor_id":"2","monitor_name":"n","transition":"Recovered"}`); ev.Priority != nil || ev.Event != am.Recovered || ev.Application != "unassigned" {
+	if ev := parse(t, providers.Datadog, `{"event_id":"1","monitor_id":"2","monitor_name":"n","transition":"Recovered"}`); ev.Event != am.Recovered || ev.Application != "unassigned" {
 		t.Fatalf("%+v", ev)
 	}
 	mustFail(t, providers.Datadog, `{"monitor_id":"2","monitor_name":"n"}`)
@@ -81,11 +81,11 @@ func TestDatadogTransicoes(t *testing.T) {
 }
 
 func TestGenerico(t *testing.T) {
-	ev := parse(t, providers.Generic, `{"event_id":"e","monitor_id":"m","monitor_name":"n","state":"warn","application":" billing ","priority":3,"tags":["a:b"]}`)
-	if ev.Event != am.Warned || ev.Application != "billing" || ev.Priority == nil || *ev.Priority != 3 {
+	ev := parse(t, providers.Generic, `{"event_id":"e","monitor_id":"m","monitor_name":"n","state":"warn","application":" billing ","tags":["a:b"]}`)
+	if ev.Event != am.Warned || ev.Application != "billing" {
 		t.Fatalf("%+v", ev)
 	}
-	if ev := parse(t, providers.Generic, `{"event_id":"e","monitor_id":"m","monitor_name":"n","state":"ok","tags":["service:x"]}`); ev.Application != "x" || ev.Priority != nil {
+	if ev := parse(t, providers.Generic, `{"event_id":"e","monitor_id":"m","monitor_name":"n","state":"ok","tags":["service:x"]}`); ev.Application != "x" {
 		t.Fatalf("%+v", ev)
 	}
 	mustFail(t, providers.Generic, `{"event_id":"e","monitor_id":"m","monitor_name":"n","state":"critical"}`)
@@ -93,24 +93,24 @@ func TestGenerico(t *testing.T) {
 }
 
 func TestAppDynamics(t *testing.T) {
-	ev := parse(t, providers.AppDynamics, `{"source":"appdynamics","event_id":"1","event_type":"POLICY_OPEN_CRITICAL","application":"Loja","health_rule":"CPU alta","policy":"Pol","event_time":"2026-01-01T12:00:00Z","priority":"P1","link":"${latestEvent.deepLink}"}`)
-	if ev.ExternalAlertID != "Loja/CPU alta" || ev.Event != am.Triggered || ev.Link != nil || ev.Priority == nil || *ev.Priority != 1 || ev.Tags[0] != "policy:Pol" {
+	ev := parse(t, providers.AppDynamics, `{"source":"appdynamics","event_id":"1","event_type":"POLICY_OPEN_CRITICAL","application":"Loja","health_rule":"CPU alta","policy":"Pol","event_time":"2026-01-01T12:00:00Z","link":"${latestEvent.deepLink}"}`)
+	if ev.ExternalAlertID != "Loja/CPU alta" || ev.Event != am.Triggered || ev.Link != nil || ev.Tags[0] != "policy:Pol" {
 		t.Fatalf("%+v", ev)
 	}
 	// Sem regra, vale a política; tipo desconhecido mantém o estado; prioridade ausente é válida.
 	ev = parse(t, providers.AppDynamics, `{"event_id":"2","event_type":"OUTRO","application":"Loja","policy":"Pol"}`)
-	if ev.AlertName != "Pol" || ev.Event != "" || ev.Priority != nil {
+	if ev.AlertName != "Pol" || ev.Event != "" {
 		t.Fatalf("%+v", ev)
 	}
 	mustFail(t, providers.AppDynamics, `{"event_id":"3","event_type":"POLICY_OPEN_CRITICAL","application":"${app}","health_rule":"x"}`)
 	mustFail(t, providers.AppDynamics, `{"event_id":"3","event_type":"POLICY_OPEN_CRITICAL","application":"Loja"}`)
 }
 
-const alarmJSON = `{\"AlarmName\":\"CPU\",\"AlarmDescription\":\"CPU alta service:pagamentos priority:2\",\"AlarmArn\":\"arn:aws:cloudwatch:us-east-1:111:alarm:CPU\",\"NewStateValue\":\"ALARM\",\"StateChangeTime\":\"2026-01-01T12:00:00.000+0000\"}`
+const alarmJSON = `{\"AlarmName\":\"CPU\",\"AlarmDescription\":\"CPU alta service:pagamentos\",\"AlarmArn\":\"arn:aws:cloudwatch:us-east-1:111:alarm:CPU\",\"NewStateValue\":\"ALARM\",\"StateChangeTime\":\"2026-01-01T12:00:00.000+0000\"}`
 
 func TestCloudWatch(t *testing.T) {
 	ev := parse(t, providers.CloudWatch, `{"Type":"Notification","MessageId":"m-1","TopicArn":"arn:aws:sns:us-east-1:111:t","Message":"`+alarmJSON+`"}`)
-	if ev.Event != am.Triggered || ev.Application != "pagamentos" || ev.Priority == nil || *ev.Priority != 2 || ev.ExternalEventID != "m-1" {
+	if ev.Event != am.Triggered || ev.Application != "pagamentos" || ev.ExternalEventID != "m-1" {
 		t.Fatalf("%+v", ev)
 	}
 	if ev.Link == nil || !strings.Contains(*ev.Link, "region=us-east-1") {

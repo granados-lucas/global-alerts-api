@@ -46,10 +46,6 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	if err != nil {
 		return p.NormalizedEvent{}, err
 	}
-	priority, _, err := b.Text("priority")
-	if err != nil {
-		return p.NormalizedEvent{}, err
-	}
 	link, err := b.String("link")
 	if err != nil {
 		return p.NormalizedEvent{}, err
@@ -65,6 +61,6 @@ func (Provider) Parse(raw []byte) (p.NormalizedEvent, error) {
 	return p.NormalizedEvent{
 		Provider: p.Generic, ExternalEventID: eventID, ExternalAlertID: monitorID, AlertName: name,
 		Application: application, Event: am.EventTo(am.State(state)), OccurredAt: at,
-		Priority: p.ParsePriority(priority), Tags: tags, Link: p.SafeHTTPURL(link), Raw: raw,
+		Tags: tags, Link: p.SafeHTTPURL(link), Raw: raw,
 	}, nil
 }

@@ -107,18 +107,6 @@ func SafeHTTPURL(value string) *string {
 	return &s
 }
 
-var priorityRe = regexp.MustCompile(`(?i)^P?([1-5])$`)
-
-// ParsePriority: "P2", "2" ou 2 viram 2 (1 a 5); qualquer outra coisa é nil. A prioridade é opcional.
-func ParsePriority(value string) *int {
-	m := priorityRe.FindStringSubmatch(strings.TrimSpace(value))
-	if m == nil {
-		return nil
-	}
-	n, _ := strconv.Atoi(m[1])
-	return &n
-}
-
 var (
 	epochRe = regexp.MustCompile(`^\d+$`)
 	tzRe    = regexp.MustCompile(`([+-]\d{2})(\d{2})$`)

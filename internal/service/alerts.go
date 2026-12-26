@@ -25,7 +25,6 @@ type CreateAlertInput struct {
 	ExternalID   string           `json:"externalId"`
 	Name         string           `json:"name"`
 	Application  string           `json:"application"`
-	Priority     *int             `json:"priority"` // opcional: ausente ou null
 	Tags         []string         `json:"tags"`
 	Link         *string          `json:"link"`
 	Remediations []outbound.Input `json:"remediations"`
@@ -34,12 +33,6 @@ type CreateAlertInput struct {
 func httpURL(v string) bool {
 	u, err := url.Parse(v)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
-}
-
-func checkPriority(p *int, issues *[]apperr.Issue) {
-	if p != nil && (*p < 1 || *p > 5) {
-		*issues = append(*issues, apperr.Issue{Path: "priority", Message: "must be between 1 and 5"})
-	}
 }
 
 func checkTags(tags []string, issues *[]apperr.Issue) {
@@ -76,7 +69,6 @@ func (s Alerts) Create(ctx context.Context, in CreateAlertInput, actor string) (
 	between("externalId", in.ExternalID, 1, 200, &issues)
 	between("name", in.Name, 1, 200, &issues)
 	between("application", in.Application, 1, 100, &issues)
-	checkPriority(in.Priority, &issues)
 	checkTags(in.Tags, &issues)
 	if in.Tags == nil {
 		in.Tags = []string{}
@@ -104,9 +96,9 @@ func (s Alerts) Create(ctx context.Context, in CreateAlertInput, actor string) (
 			return err
 		}
 		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO alerts (application_id, provider, external_id, name, priority, tags, link)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (provider, external_id) DO NOTHING RETURNING id`,
-			appID, provider, in.ExternalID, in.Name, in.Priority, in.Tags, in.Link).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO alerts (application_id, provider, external_id, name, tags, link)
+			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (provider, external_id) DO NOTHING RETURNING id`,
+			appID, provider, in.ExternalID, in.Name, in.Tags, in.Link).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apperr.Conflictf("alert already exists for this provider and externalId")
 		}
@@ -174,17 +166,16 @@ func jsonEqual(a, b any) bool {
 }
 
 // Update altera campos do alerta registrando antes e depois na auditoria. `patch` traz só as chaves enviadas:
-// ausente é diferente de null (priority e link aceitam null para limpar).
+// ausente é diferente de null (link aceita null para limpar).
 func (s Alerts) Update(ctx context.Context, id int64, patch map[string]json.RawMessage, actor string) (AlertRow, error) {
 	var issues []apperr.Issue
 	var (
 		name     *string
-		priority *int
 		tags     []string
 		link     *string
 		archived *bool
 	)
-	var hasName, hasPriority, hasTags, hasLink, hasArchived bool
+	var hasName, hasTags, hasLink, hasArchived bool
 	decode := func(key string, dest any) bool {
 		raw, ok := patch[key]
 		if !ok {
@@ -205,9 +196,6 @@ func (s Alerts) Update(ctx context.Context, id int64, patch map[string]json.RawM
 			between("name", t, 1, 200, &issues)
 		}
 	}
-	if hasPriority = decode("priority", &priority); hasPriority {
-		checkPriority(priority, &issues)
-	}
 	if hasTags = decode("tags", &tags); hasTags {
 		if tags == nil {
 			issues = append(issues, apperr.Issue{Path: "tags", Message: "must not be null"})
@@ -220,7 +208,7 @@ func (s Alerts) Update(ctx context.Context, id int64, patch map[string]json.RawM
 	if hasArchived = decode("archived", &archived); hasArchived && archived == nil {
 		issues = append(issues, apperr.Issue{Path: "archived", Message: "must not be null"})
 	}
-	if len(issues) == 0 && !hasName && !hasPriority && !hasTags && !hasLink && !hasArchived {
+	if len(issues) == 0 && !hasName && !hasTags && !hasLink && !hasArchived {
 		issues = append(issues, apperr.Issue{Path: "", Message: "empty update"})
 	}
 	if len(issues) > 0 {
@@ -239,9 +227,6 @@ func (s Alerts) Update(ctx context.Context, id int64, patch map[string]json.RawM
 		changes := map[string]change{}
 		if hasName && !jsonEqual(cur.Name, *name) {
 			changes["name"] = change{cur.Name, *name}
-		}
-		if hasPriority && !jsonEqual(cur.Priority, priority) {
-			changes["priority"] = change{cur.Priority, priority}
 		}
 		if hasTags && !jsonEqual(cur.Tags, tags) {
 			changes["tags"] = change{cur.Tags, tags}
@@ -262,9 +247,6 @@ func (s Alerts) Update(ctx context.Context, id int64, patch map[string]json.RawM
 		}
 		if _, ok := changes["name"]; ok {
 			add("name", *name)
-		}
-		if _, ok := changes["priority"]; ok {
-			add("priority", priority)
 		}
 		if _, ok := changes["tags"]; ok {
 			add("tags", tags)

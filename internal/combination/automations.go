@@ -231,7 +231,7 @@ func (r Runner) spec(ctx context.Context, p Pending) (*outbound.Spec, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.Pool.Query(ctx, `SELECT a.id, a.name, ap.name, a.state::text, a.state_changed_at, a.priority
+	rows, err := r.Pool.Query(ctx, `SELECT a.id, a.name, ap.name, a.state::text, a.state_changed_at
 		FROM combination_alerts ca JOIN alerts a ON a.id = ca.alert_id JOIN applications ap ON ap.id = a.application_id
 		WHERE ca.combination_id = $1 ORDER BY a.id`, p.CombinationID)
 	if err != nil {
@@ -243,15 +243,10 @@ func (r Runner) spec(ctx context.Context, p Pending) (*outbound.Spec, error) {
 		var id int64
 		var name, app, state string
 		var since time.Time
-		var priority *int16
-		if err := rows.Scan(&id, &name, &app, &state, &since, &priority); err != nil {
+		if err := rows.Scan(&id, &name, &app, &state, &since); err != nil {
 			return nil, err
 		}
-		var pr any
-		if priority != nil {
-			pr = int(*priority)
-		}
-		components = append(components, map[string]any{"id": id, "name": name, "application": app, "state": state, "since": since.UTC().Format(time.RFC3339Nano), "priority": pr})
+		components = append(components, map[string]any{"id": id, "name": name, "application": app, "state": state, "since": since.UTC().Format(time.RFC3339Nano)})
 		names = append(names, name)
 	}
 	if err := rows.Err(); err != nil {
